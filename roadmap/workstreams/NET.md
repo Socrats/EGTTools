@@ -26,7 +26,7 @@ Findings so far:
 | NET-06 | Benchmark the new C++ engine (incremental vs scratch recomputation) vs a numba engine (CSR, pluggable `njit` payoffs) | todo | P0 | M | 0.3 | NET-13 | — |
 | NET-07 | (if NET-06 favours numba) numba network engine; numba becomes a dependency | todo | P1 | L | 0.3 | NET-06 | — |
 | NET-08 | JAX `vmap` ensemble backend for synchronous rules / many-replicate sweeps | todo | P3 | L | later | NET-06 | — |
-| NET-09 | Population structure: `CSRGraph` (validated, 64-bit) and `Structure` (interaction and replacement graphs over the population, by default the same), with the Python `Graph` (from networkx, CSR, adjacency dict, scipy) | todo | P0 | S | 0.3 | NET-01 | — |
+| NET-09 | Population structure: `CSRGraph` (validated, 64-bit) and `Structure` (interaction and replacement graphs over the population, by default the same), with the Python `Graph` (from networkx, CSR, adjacency dict, scipy) | review | P0 | S | 0.3 | NET-01 | — |
 | NET-10 | Network game interface v2: interaction schemes (edges, focal group, k+1 centred groups), aggregation operator, fitness evaluator with local invalidation and composition memo; port the games | todo | P0 | L | 0.3 | NET-09 | — |
 | NET-11 | Update rules as individual distributions (PC, LP, DB) or events (BD), separate from update schedules (asynchronous, synchronous, partial rate alpha); one kernel shared by sampling and the exact gradient; generic mutation layer; sum-tree BD; max-subtracted weights | todo | P0 | M | 0.3 | NET-10 | — |
 | NET-12 | Two-phase action resolution (identity, local, global) for strategies whose action depends on the network | todo | P1 | M | 0.3 | NET-10 | — |
@@ -83,3 +83,11 @@ Findings so far:
   Mutation semantics chosen: the updated node takes a uniformly chosen different strategy (BD: the
   replaced node). Isolated nodes allowed (fitness 0; change only by mutation). Engine-specific tests
   come with NET-10..13.
+- **NET-09**: `cpp/include/egttools/networks/Graph.hpp` (`CSRGraph`: from_csr/from_edges, validated
+  once: well-formed CSR, symmetric, no self-loops or duplicates, indices in range; 64-bit `Node`;
+  `Structure`: interaction + replacement `shared_ptr<const CSRGraph>`, replacement defaults to the
+  interaction graph, sizes must match). Private binding `numerical_._networks` and Python
+  `egttools.numerical._networks` (`Graph.from_adjacency`/`from_networkx` (relabels, keeps `labels`)/
+  `from_scipy`, `as_graph`). Tests: 7 Catch2 cases, 17 Python tests (every input format equals the
+  reference graphs; every invalid input raises ValueError; IndexError for individuals). No
+  CHANGELOG entry until the module is public (NET-13).
