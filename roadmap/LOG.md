@@ -2,6 +2,8 @@
 
 Newest first. One line per change: `YYYY-MM-DD · ID · what happened`.
 
+- 2026-11-29 · NET-18 · Added: revisit the fitness caching structure (maintainer's derivation) before NET-13.
+- 2026-11-29 · NET-11 · Review (branch `net-11-update-rules`): rules separate from schedules, one kernel shared by sampler and gradient, sum-tree BD; 43 Python + 1 C++ tests.
 - 2026-11-29 · NET-17 · Added: environment processes (game parameters or assignments changing over time), later.
 - 2026-11-29 · NET-10 · Review (branch `net-10-group-games`): group games, schemes, aggregation operators, games per group; one-game path within noise of hand-coded loops.
 - 2026-11-29 · NET-09 · Merged (`c0942a8c`): CSR graph and Structure; Tests and Wheels green.

@@ -28,13 +28,14 @@ Findings so far:
 | NET-08 | JAX `vmap` ensemble backend for synchronous rules / many-replicate sweeps | todo | P3 | L | later | NET-06 | — |
 | NET-09 | Population structure: `CSRGraph` (validated, 64-bit) and `Structure` (interaction and replacement graphs over the population, by default the same), with the Python `Graph` (from networkx, CSR, adjacency dict, scipy) | done | P0 | S | 0.3 | NET-01 | `c0942a8c` |
 | NET-10 | Group games (`GroupGame`: payoffs of one group from its action counts), interaction schemes (edges, focal group, centred groups), aggregation operator, games assigned per group (environment layer), fitness evaluator with local invalidation and composition memo; port the games | review | P0 | L | 0.3 | NET-09 | — |
-| NET-11 | Update rules as individual distributions (PC, LP, DB) or events (BD), separate from update schedules (asynchronous, synchronous, partial rate alpha); one kernel shared by sampling and the exact gradient; generic mutation layer; sum-tree BD; max-subtracted weights | todo | P0 | M | 0.3 | NET-10 | — |
+| NET-11 | Update rules as individual distributions (PC, LP, DB) or events (BD), separate from update schedules (asynchronous, synchronous, partial rate alpha); one kernel shared by sampling and the exact gradient; generic mutation layer; sum-tree BD; max-subtracted weights | review | P0 | M | 0.3 | NET-10 | — |
 | NET-12 | Two-phase action resolution (identity, local, global) for strategies whose action depends on the network | todo | P1 | M | 0.3 | NET-10 | — |
-| NET-13 | Network driver and estimators on the new core, result objects, sweep; replace the 0.2.0 network API and delete the old engine; co-evolution moved to `legacy/` with its SE fixed | todo | P0 | L | 0.3 | NET-11, NET-12, NET-14, MC-03, PERF-04 | — |
+| NET-13 | Network driver and estimators on the new core, result objects, sweep; replace the 0.2.0 network API and delete the old engine; co-evolution moved to `legacy/` with its SE fixed | todo | P0 | L | 0.3 | NET-11, NET-12, NET-14, NET-18, MC-03, PERF-04 | — |
 | NET-14 | Schedules for beta and mu (in generations or steps) for every update rule; replaces TDPC | todo | P1 | S | 0.3 | NET-11 | — |
 | NET-15 | Native-speed user extensions: numba `cfunc` network games and aggregation operators | todo | P2 | M | 0.3 | NET-06 | — |
 | NET-16 | Co-evolution (rewiring) on the new engine (`MutableGraph`), replacing the legacy classes | todo | P2 | L | later | NET-13 | — |
 | NET-17 | Environment processes on the new engine: game parameters or game assignments that change over time, possibly with feedback from the strategies (theory section + spec tests) | todo | P2 | M | later | NET-13 | — |
+| NET-18 | Fitness caching structure: separate a cacheable regular part of fitness from the part that depends on group sizes and degrees; precomputed tables per group size for static structures; incremental updates for linear games (design with the maintainer's derivation) | todo | P1 | M | 0.3 | NET-10 | — |
 
 ## Notes
 
@@ -123,3 +124,30 @@ Findings so far:
   recompute on demand); an indirect call per fitness cost +66% at degree 4, removed by dispatching
   once outside the loop and caching raw arrays in the kernel. Insertion sort for medians of <= 32
   values added; not yet measured on a quiet machine.
+- **NET-18** (maintainer, 2026-11-29): before 0.3 closes, revisit fitness caching. Intuition to
+  derive: fitness has a regular component that can be cached and a component depending on group
+  size and number of connections; on static structures degrees are known in advance. Starting
+  points: dense payoff tables indexed by (game, group size, composition) built at construction (few
+  distinct degrees even on scale-free graphs), replacing game calls and the hash memo; for games
+  linear in the counts (MatrixGame, PublicGoodsGame) fitness = structural term + linear term updated
+  by deltas when a neighbour changes; threshold games are piecewise constant in the count (only
+  threshold crossings matter). New evaluator policies chosen at construction from game properties
+  and static/dynamic structure; same reference tests and 2% gate, benchmarked against NET-10's
+  evaluator. Runs before NET-13 so the driver does not fix the caching design.
+- **NET-11 on branch `net-11-update-rules`**: `networks/Dynamics.hpp` (header-only): `UpdateRule`
+  (pc, lp, db individual rules; bd event rule), `Schedule` (asynchronous, synchronous, partial rate),
+  `RuleParameters` (beta, mu, lp_scale), `ChainState`, and `Dynamics` with `individual_rule` (r_i(s)
+  incl. mutation), `kernel`, `gradient` and `update`, all built on the same helpers
+  (`adopt_probability_`, local DB weights) and run inside `FitnessEvaluator::dispatch`. BD samples
+  parents from a sum tree of max-subtracted weights; after a change only individuals within the
+  interaction radius (1 edges/focal, 2 centred) are updated, path sums recomputed from the leaves
+  (no drift), rebuilt when a fitness rises 600/beta above the reference. Synchronous and partial
+  schedules decide from the same configuration, then apply. Private Python harness
+  `NetworkDynamics` (kernel, gradient, update, sample_transitions). Tests: 43 Python (kernel and
+  gradient equal the reference for every rule x schedule x game, with separate interaction and
+  replacement graphs; sampler matches the exact chain row within 4 SE, power check against
+  beta = 0.2 where it has the margin; BD at beta = 40 with accumulated payoffs); 1 Catch2 case
+  (every rule and schedule for 5000 updates under the sanitizers; BD tree internally consistent).
+  Not yet: schedules for beta/mu over time (NET-14), per-run RNG streams (PERF-04), the driver
+  (NET-13). Mutation semantics: the updated individual takes a uniform other strategy (BD: the
+  replaced individual).
