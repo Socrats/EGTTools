@@ -27,13 +27,14 @@ Findings so far:
 | NET-07 | (if NET-06 favours numba) numba network engine; numba becomes a dependency | todo | P1 | L | 0.3 | NET-06 | — |
 | NET-08 | JAX `vmap` ensemble backend for synchronous rules / many-replicate sweeps | todo | P3 | L | later | NET-06 | — |
 | NET-09 | Population structure: `CSRGraph` (validated, 64-bit) and `Structure` (interaction and replacement graphs over the population, by default the same), with the Python `Graph` (from networkx, CSR, adjacency dict, scipy) | review | P0 | S | 0.3 | NET-01 | — |
-| NET-10 | Network game interface v2: interaction schemes (edges, focal group, k+1 centred groups), aggregation operator, fitness evaluator with local invalidation and composition memo; port the games | todo | P0 | L | 0.3 | NET-09 | — |
+| NET-10 | Group games (`GroupGame`: payoffs of one group from its action counts), interaction schemes (edges, focal group, centred groups), aggregation operator, games assigned per group (environment layer), fitness evaluator with local invalidation and composition memo; port the games | review | P0 | L | 0.3 | NET-09 | — |
 | NET-11 | Update rules as individual distributions (PC, LP, DB) or events (BD), separate from update schedules (asynchronous, synchronous, partial rate alpha); one kernel shared by sampling and the exact gradient; generic mutation layer; sum-tree BD; max-subtracted weights | todo | P0 | M | 0.3 | NET-10 | — |
 | NET-12 | Two-phase action resolution (identity, local, global) for strategies whose action depends on the network | todo | P1 | M | 0.3 | NET-10 | — |
 | NET-13 | Network driver and estimators on the new core, result objects, sweep; replace the 0.2.0 network API and delete the old engine; co-evolution moved to `legacy/` with its SE fixed | todo | P0 | L | 0.3 | NET-11, NET-12, NET-14, MC-03, PERF-04 | — |
 | NET-14 | Schedules for beta and mu (in generations or steps) for every update rule; replaces TDPC | todo | P1 | S | 0.3 | NET-11 | — |
 | NET-15 | Native-speed user extensions: numba `cfunc` network games and aggregation operators | todo | P2 | M | 0.3 | NET-06 | — |
 | NET-16 | Co-evolution (rewiring) on the new engine (`MutableGraph`), replacing the legacy classes | todo | P2 | L | later | NET-13 | — |
+| NET-17 | Environment processes on the new engine: game parameters or game assignments that change over time, possibly with feedback from the strategies (theory section + spec tests) | todo | P2 | M | later | NET-13 | — |
 
 ## Notes
 
@@ -91,3 +92,34 @@ Findings so far:
   `from_scipy`, `as_graph`). Tests: 7 Catch2 cases, 17 Python tests (every input format equals the
   reference graphs; every invalid input raises ValueError; IndexError for individuals). No
   CHANGELOG entry until the module is public (NET-13).
+- **NET-10 design (approved 2026-11-29)**: `GroupGame` (pure function of one group's action counts;
+  `default_scheme`, `default_aggregation`, `strategy_names`, `thread_safe`; Python-subclassable);
+  built-ins `MatrixGame` (edges + sum; mean against the other members in larger groups),
+  `PublicGoodsGame(r, c)` (Santos, Santos & Pacheco 2008; centred + mean), `CollectiveRiskGame(b, c,
+  r, M)` (port of `OneShotCRDNetworkGame`, P_C = P_D - cb). Aggregation: sum/mean/median/max/min or
+  custom (C++ function or Python callable, single-threaded). Environment layer (user): a list of
+  games and a game index per group (edge or group centre); default one game. `set_group_game` and
+  parameter changes invalidate only that group. Payoffs depending on individual identity are out of
+  scope (would need member lists; memo off). Evaluator: edges via a k x k table per game; focal and
+  centred via incremental group counts and cached group payoffs; lazy per-individual fitness;
+  composition memo keyed by (game, composition), on for Python games. Priority (user): efficiency
+  and correctness -- the single-game path is chosen at construction and pays nothing for the
+  per-group path; the 2% gate (scripts/bench_network_fitness.py, N = 1e4, 4-regular and BA)
+  covers operators and both paths. Tests: fitness equals network_reference.node_fitness (extended
+  with per-group games) to 1e-12 for every scheme x aggregation x game; incremental equals
+  recomputation after random strategy and game changes.
+- **NET-10 done on branch `net-10-group-games`**: `networks/GroupGame.hpp` (`GroupGame`,
+  `MatrixGame`, `PublicGoodsGame`, `CollectiveRiskGame`), `networks/FitnessEvaluator.hpp`
+  (schemes, aggregation, per-group games, lazy caching for group schemes, composition memo,
+  `dispatch()` giving a kernel specialised for (scheme, aggregation, per-group) so a chain loop is
+  compiled with no per-call dispatch; unchecked fast methods for the engine). Bindings and Python
+  `GroupGame` subclassing (smart holder, trampoline). Tests: 63 Python (reference to 1e-12 for every
+  scheme x aggregation x game, incremental = fresh, per-group games, Python games, validation), 3
+  Catch2 (incremental = fresh under the sanitizers). Performance gate
+  (`tests/cpp/bench_network_fitness.cpp`, N = 1e4, 1e7 steps, quiet machine): one-game path within
+  noise of hand-coded loops (4-regular: sum/mean/max/min +2% or less, worst run +3.7%; BA: -7% to
+  0%); per-group path +8% to +28% on edges (one extra array read per edge; opt-in); median 2-4x a
+  mean (sorting). Lessons: caching per individual costs more than recomputing on edges (so edges
+  recompute on demand); an indirect call per fitness cost +66% at degree 4, removed by dispatching
+  once outside the loop and caching raw arrays in the kernel. Insertion sort for medians of <= 32
+  values added; not yet measured on a quiet machine.
