@@ -26,7 +26,7 @@ Findings so far:
 | NET-06 | Benchmark the new C++ engine (incremental vs scratch recomputation) vs a numba engine (CSR, pluggable `njit` payoffs) | todo | P0 | M | 0.3 | NET-13 | — |
 | NET-07 | (if NET-06 favours numba) numba network engine; numba becomes a dependency | todo | P1 | L | 0.3 | NET-06 | — |
 | NET-08 | JAX `vmap` ensemble backend for synchronous rules / many-replicate sweeps | todo | P3 | L | later | NET-06 | — |
-| NET-09 | `CSRGraph` topology (validated, 64-bit) and the Python `Graph` (from networkx, CSR, adjacency dict, scipy) | todo | P0 | S | 0.3 | NET-01 | — |
+| NET-09 | Population structure: `CSRGraph` (validated, 64-bit) and `Structure` (interaction and replacement graphs over the population, by default the same), with the Python `Graph` (from networkx, CSR, adjacency dict, scipy) | todo | P0 | S | 0.3 | NET-01 | — |
 | NET-10 | Network game interface v2: interaction schemes (edges, focal group, k+1 centred groups), aggregation operator, fitness evaluator with local invalidation and composition memo; port the games | todo | P0 | L | 0.3 | NET-09 | — |
 | NET-11 | Update-rule kernels (PC, BD, DB, LP) shared by sampling and the exact gradient, generic mutation layer, sum-tree BD, max-subtracted weights | todo | P0 | M | 0.3 | NET-10 | — |
 | NET-12 | Two-phase action resolution (identity, local, global) for strategies whose action depends on the network | todo | P1 | M | 0.3 | NET-10 | — |
@@ -71,6 +71,10 @@ Findings so far:
   `tests/test_network_reference.py` (23 tests: PC on complete graphs lumps exactly to PC 4.1 and its
   stationary distribution; BD and DB fixation on complete graphs equal their closed forms; the
   isothermal theorem on cycle, complete and prism graphs, and the star differs; neutral 1/N).
+  Population and structure are separate (user, 2026-11-29): the population is the individuals and
+  their strategies; the structure is an interaction graph (groups, fitness) and a replacement graph
+  (role models, parents, offspring), by default the same (Ohtsuki, Pacheco & Nowak 2007). The
+  reference has a `Structure` class; 2 more tests check the split (25 in all).
   Mutation semantics chosen: the updated node takes a uniformly chosen different strategy (BD: the
   replaced node). Isolated nodes allowed (fitness 0; change only by mutation). Engine-specific tests
   come with NET-10..13.
