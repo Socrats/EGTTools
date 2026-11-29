@@ -27,10 +27,10 @@ from typing import Mapping, Sequence
 import numpy as np
 
 from .numerical_._networks import (CollectiveRiskGame, FitnessEvaluator, Graph, GroupGame, InteractionScheme,
-                                   MatrixGame, PublicGoodsGame, Structure)
+                                   MatrixGame, NetworkDynamics, PublicGoodsGame, Structure)
 
 __all__ = ["CollectiveRiskGame", "FitnessEvaluator", "Graph", "GroupGame", "InteractionScheme", "MatrixGame",
-           "PublicGoodsGame", "Structure", "as_graph"]
+           "NetworkDynamics", "PublicGoodsGame", "Structure", "as_graph"]
 
 
 def _from_adjacency(adjacency: Mapping[int, Sequence[int]]) -> Graph:
