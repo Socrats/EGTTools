@@ -6,7 +6,85 @@ import collections.abc
 import numpy
 import numpy.typing
 import typing
-__all__ = ['Graph', 'Structure']
+__all__ = ['CollectiveRiskGame', 'FitnessEvaluator', 'Graph', 'GroupGame', 'InteractionScheme', 'MatrixGame', 'PublicGoodsGame', 'Structure']
+class CollectiveRiskGame(GroupGame):
+    """
+    
+    Collective-risk dilemma (Santos & Pacheco 2011): a group with at least ``min_nb_cooperators``
+    cooperators (action 1) succeeds; defectors earn ``endowment`` on success and
+    ``endowment * (1 - risk)`` on failure, and cooperators earn the defectors' payoff minus
+    ``cost * endowment``. Default: centred groups, averaged.
+    """
+    @staticmethod
+    def _pybind11_conduit_v1_(*args, **kwargs):
+        ...
+    def __init__(self, endowment: typing.SupportsFloat | typing.SupportsIndex, cost: typing.SupportsFloat | typing.SupportsIndex, risk: typing.SupportsFloat | typing.SupportsIndex, min_nb_cooperators: typing.SupportsInt | typing.SupportsIndex) -> None:
+        ...
+class FitnessEvaluator:
+    """
+    
+    Fitness of every individual of a structured population (N 3.2), kept up to date as actions and game
+    assignments change.
+    """
+    @staticmethod
+    def _pybind11_conduit_v1_(*args, **kwargs):
+        ...
+    def __init__(self, structure: Structure, games: typing.Any, actions: collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex], scheme: typing.Any = None, aggregation: typing.Any = None, group_games: collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex] = [], memoize: bool = False) -> None:
+        """
+        Parameters
+        ----------
+        structure : Structure
+            The population structure (its interaction graph forms the groups).
+        games : GroupGame or list of GroupGame
+            The game, or the games played in different groups (with ``group_games``).
+        actions : list of int
+            Action of every individual.
+        scheme : str or InteractionScheme, optional
+            ``"edges"``, ``"focal"`` or ``"centred"``; default: the first game's.
+        aggregation : str or callable, optional
+            ``"sum"``, ``"mean"``, ``"median"``, ``"max"``, ``"min"``, or a function of the payoffs of one
+            individual (an array); default: the first game's. A Python function runs single-threaded.
+        group_games : list of int, optional
+            Index of the game of every group (edges under ``"edges"``, group centres otherwise).
+        memoize : bool, default False
+            Cache group payoffs by composition (always on for games written in Python).
+        
+        Raises
+        ------
+        ValueError
+            For inconsistent games, several games without ``group_games``, or wrong lengths.
+        IndexError
+            For an action or game index out of range.
+        """
+    def all_fitness(self) -> numpy.typing.NDArray[numpy.float64]:
+        ...
+    def edge_index(self, i: typing.SupportsInt | typing.SupportsIndex, j: typing.SupportsInt | typing.SupportsIndex) -> int:
+        ...
+    def fitness(self, individual: typing.SupportsInt | typing.SupportsIndex) -> float:
+        ...
+    def group_game(self, group: typing.SupportsInt | typing.SupportsIndex) -> int:
+        ...
+    def refresh_game(self, game: typing.SupportsInt | typing.SupportsIndex) -> None:
+        ...
+    def set_action(self, individual: typing.SupportsInt | typing.SupportsIndex, action: typing.SupportsInt | typing.SupportsIndex) -> None:
+        ...
+    def set_group_game(self, group: typing.SupportsInt | typing.SupportsIndex, game: typing.SupportsInt | typing.SupportsIndex) -> None:
+        ...
+    @property
+    def actions(self) -> numpy.typing.NDArray[numpy.int64]:
+        ...
+    @property
+    def nb_groups(self) -> int:
+        ...
+    @property
+    def per_group_games(self) -> bool:
+        ...
+    @property
+    def population_size(self) -> int:
+        ...
+    @property
+    def scheme(self) -> InteractionScheme:
+        ...
 class Graph:
     """
     
@@ -95,6 +173,115 @@ class Graph:
         """
         Number of individuals.
         """
+class GroupGame:
+    """
+    
+    A game played by one group: the payoff of each action from the group's action counts (N 3.1).
+    
+    Subclass it in Python and implement ``nb_strategies()``, ``default_scheme()`` (an
+    :class:`InteractionScheme`), ``default_aggregation()`` (``"sum"``, ``"mean"``, ``"median"``,
+    ``"max"`` or ``"min"``) and ``group_payoffs(counts, group_size)``, which returns one payoff per action.
+    A Python game runs single-threaded.
+    """
+    @staticmethod
+    def _pybind11_conduit_v1_(*args, **kwargs):
+        ...
+    def __init__(self) -> None:
+        ...
+    def default_scheme(self) -> InteractionScheme:
+        ...
+    def group_payoffs(self, counts: collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex], group_size: typing.SupportsInt | typing.SupportsIndex) -> list[float]:
+        """
+        Payoff of each action in a group with these counts.
+        """
+    def nb_actions(self) -> int:
+        ...
+    def nb_strategies(self) -> int:
+        ...
+    def strategy_names(self) -> list[str]:
+        ...
+    def type(self) -> str:
+        ...
+class InteractionScheme:
+    """
+    Groups an individual plays in (N 2.2).
+    
+    Members:
+    
+      EDGES
+    
+      FOCAL
+    
+      CENTRED
+    """
+    CENTRED: typing.ClassVar[InteractionScheme]  # value = <InteractionScheme.CENTRED: 2>
+    EDGES: typing.ClassVar[InteractionScheme]  # value = <InteractionScheme.EDGES: 0>
+    FOCAL: typing.ClassVar[InteractionScheme]  # value = <InteractionScheme.FOCAL: 1>
+    __members__: typing.ClassVar[dict[str, InteractionScheme]]  # value = {'EDGES': <InteractionScheme.EDGES: 0>, 'FOCAL': <InteractionScheme.FOCAL: 1>, 'CENTRED': <InteractionScheme.CENTRED: 2>}
+    @staticmethod
+    def _pybind11_conduit_v1_(*args, **kwargs):
+        ...
+    @typing.overload
+    def __eq__(self, other: InteractionScheme) -> bool:
+        ...
+    @typing.overload
+    def __eq__(self, other: typing.Any) -> bool:
+        ...
+    def __getstate__(self) -> int:
+        ...
+    def __hash__(self) -> int:
+        ...
+    def __index__(self) -> int:
+        ...
+    def __init__(self, value: typing.SupportsInt | typing.SupportsIndex) -> None:
+        ...
+    def __int__(self) -> int:
+        ...
+    @typing.overload
+    def __ne__(self, other: InteractionScheme) -> bool:
+        ...
+    @typing.overload
+    def __ne__(self, other: typing.Any) -> bool:
+        ...
+    def __repr__(self) -> str:
+        ...
+    def __setstate__(self, state: typing.SupportsInt | typing.SupportsIndex) -> None:
+        ...
+    def __str__(self) -> str:
+        ...
+    @property
+    def name(self) -> str:
+        ...
+    @property
+    def value(self) -> int:
+        ...
+class MatrixGame(GroupGame):
+    """
+    
+    Pairwise game with payoff matrix ``A`` (``A[a, b]``: payoff of ``a`` against ``b``). On an edge, ``a``
+    earns ``A[a, b]``; in a larger group, its mean payoff against the other members. Default: edges,
+    summed (accumulated payoff).
+    """
+    @staticmethod
+    def _pybind11_conduit_v1_(*args, **kwargs):
+        ...
+    def __init__(self, payoffs: typing.Annotated[numpy.typing.ArrayLike, numpy.float64, "[m, n]"]) -> None:
+        ...
+    @property
+    def payoffs(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, n]"]:
+        ...
+class PublicGoodsGame(GroupGame):
+    """
+    
+    Public goods game (Santos, Santos & Pacheco 2008): each cooperator (action 1) pays ``cost``; the
+    contributions, multiplied by ``multiplication_factor``, are shared by all members. Default: centred
+    groups, averaged.
+    """
+    @staticmethod
+    def _pybind11_conduit_v1_(*args, **kwargs):
+        ...
+    def __init__(self, multiplication_factor: typing.SupportsFloat | typing.SupportsIndex, cost: typing.SupportsFloat | typing.SupportsIndex) -> None:
+        ...
 class Structure:
     """
     

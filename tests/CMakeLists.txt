@@ -61,6 +61,7 @@ add_executable(egttools_tests
         cpp/test_networks.cpp
         cpp/test_mls.cpp
         cpp/test_graph.cpp
+        cpp/test_fitness_evaluator.cpp
 )
 if (APPLE)
     # Checks that Accelerate's BLAS is linked and gives the right result.
@@ -74,6 +75,10 @@ set_property(GLOBAL APPEND PROPERTY EGTTOOLS_CPP_TEST_TARGETS egttools_tests)
 # Test case names must not contain ';': Catch2's discovery script (CatchAddTests.cmake) splits
 # the test list on it, and every test is then registered as NOTFOUND.
 catch_discover_tests(egttools_tests DISCOVERY_MODE PRE_TEST)
+
+# Performance gate of the NET-10 fitness evaluator: built with the tests, run by hand (not a test).
+add_executable(egttools_bench_network_fitness cpp/bench_network_fitness.cpp)
+target_link_libraries(egttools_bench_network_fitness PRIVATE egttools_core)
 
 # ------------------------------------------------------------------------------
 # Sanitizer canary (only in builds with EGTTOOLS_SANITIZE)

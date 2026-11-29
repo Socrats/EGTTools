@@ -17,4 +17,6 @@
 
 target_sources(egttools_core PRIVATE
         Graph.cpp
+        GroupGame.cpp
+        FitnessEvaluator.cpp
 )
