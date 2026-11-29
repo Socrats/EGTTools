@@ -47,6 +47,7 @@ pybind11_add_module(numerical_
         pybind11_files/random.cpp
         pybind11_files/datastructures.cpp
         pybind11_files/evolvers.cpp
+        pybind11_files/networks.cpp
 )
 
 target_link_libraries(numerical_ PRIVATE egttools_core)

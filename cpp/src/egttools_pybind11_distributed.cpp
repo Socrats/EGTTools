@@ -44,6 +44,8 @@ void init_random(py::module_ &);
 
 void init_evolvers(py::module_ &);
 
+void init_networks(py::module_ &);
+
 PYBIND11_MODULE(numerical_, m) {
     // Version: EGTTOOLS_VERSION_STRING is already a string literal from the generated version.h
     m.attr("__version__") = EGTTOOLS_VERSION_STRING;
@@ -99,4 +101,9 @@ PYBIND11_MODULE(numerical_, m) {
     init_methods(m);
     init_random(mRandom);
     init_evolvers(m);
+
+    // New structured-population core; private until it replaces the 0.2.0 network classes (NET-13).
+    auto mNetworks = m.def_submodule("_networks");
+    mNetworks.attr("__doc__") = py::str("Private: the new structured-population core (graphs and structures).");
+    init_networks(mNetworks);
 }
