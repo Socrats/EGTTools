@@ -111,7 +111,7 @@ tasks are independent unless the `Deps` column says otherwise.
 2. **Specify, then verify existing behaviour.** For each process, write its theory page
    (DOC-12) before changing code, following `docs/theory/pairwise_comparison.md`:
    numbered definitions with references, and tests that transcribe them directly.
-   - NET-01: network reference tests (see *Reference data* below).
+   - NET-01: network theory pages and an engine-neutral reference (exact chain on small graphs).
    - MC-09: Monte Carlo vs exact chains, and the fixation/SML page for MC-07.
    - API-08: assessment of the random-number and seeding design against NumPy and JAX.
    - PERF-04: parallelisation design and test plan, before the MC redesign adds parallel code;
@@ -119,7 +119,8 @@ tasks are independent unless the `Deps` column says otherwise.
    - PERF-05: efficiency audit of `PairwiseComparison` and `PairwiseComparisonNumerical`
      (and the rest of the library); its findings feed phases 3 and 4.
    - TEST-12: numerical-stability audit of the library, alongside PERF-05.
-3. **Correctness fixes**: NET-02, NET-03, NET-05, NET-04; MC-07; API-06; PERF-06
+3. **Correctness fixes and the network engine**: NET-09 → NET-10 (with NET-03) → NET-11, NET-12,
+   NET-14 → NET-13 (after MC-03 and PERF-04) → NET-06, NET-15; MC-07; API-06; PERF-06
    (thread-count invariance tests and ThreadSanitizer job) with the seeding fix it requires;
    PERF-07 (combinatorics with tiered precision, including the `ln_factorial` data race); MEM-10
    (consistent 64-bit types), before the MC redesign rewrites much of the same code; the bugs
@@ -157,6 +158,6 @@ Update this table when tasks change. Recount a milestone (here 0.2) from the rep
 | Milestone | Done / total |
 |-----------|-------------|
 | v0.2.0 | 22 / 22 |
-| v0.3.0 | 25 / 80 |
+| v0.3.0 | 25 / 84 |
 | v0.4.0 | 0 / 35 |
-| later  | 0 / 4 |
+| later  | 0 / 5 |

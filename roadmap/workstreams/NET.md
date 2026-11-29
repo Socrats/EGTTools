@@ -18,16 +18,40 @@ Findings so far:
 
 | ID | Task | Status | Pri | Size | MS | Deps | Ref |
 |----|------|--------|-----|------|----|------|-----|
-| NET-01 | Reference tests: same graph/seed/parameters vs an independent reference implementation | todo | P0 | M | 0.3 | — | — |
-| NET-02 | k+1-group payoff for group games on networks | todo | P0 | L | 0.3 | NET-01 | — |
-| NET-03 | Optional degree-scaled threshold for heterogeneous networks | todo | P1 | S | 0.3 | NET-02 | — |
-| NET-04 | Replace string-keyed fitness cache with an integer/hash key | todo | P1 | M | 0.3 | — | — |
-| NET-05 | Decide and implement the mutation term in the exact network gradient of selection | todo | P1 | S | 0.3 | — | — |
-| NET-06 | Benchmark C++ engine vs a numba engine (CSR adjacency, pluggable `njit` payoffs) | todo | P0 | M | 0.3 | NET-02, NET-04 | — |
+| NET-01 | Theory pages `networks.md` and `moran.md` and an engine-neutral Python reference: fitness per interaction scheme, transition kernel per rule, exact chain over configurations (small N) | doing | P0 | M | 0.3 | DOC-12 | — |
+| NET-02 | k+1-group payoff for group games on networks | dropped | P0 | L | 0.3 | NET-01 | — |
+| NET-03 | Optional group-size-scaled threshold for heterogeneous networks | todo | P1 | S | 0.3 | NET-10 | — |
+| NET-04 | Replace string-keyed fitness cache with an integer/hash key | dropped | P1 | M | 0.3 | — | — |
+| NET-05 | Decide and implement the mutation term in the exact network gradient of selection | dropped | P1 | S | 0.3 | — | — |
+| NET-06 | Benchmark the new C++ engine (incremental vs scratch recomputation) vs a numba engine (CSR, pluggable `njit` payoffs) | todo | P0 | M | 0.3 | NET-13 | — |
 | NET-07 | (if NET-06 favours numba) numba network engine; numba becomes a dependency | todo | P1 | L | 0.3 | NET-06 | — |
 | NET-08 | JAX `vmap` ensemble backend for synchronous rules / many-replicate sweeps | todo | P3 | L | later | NET-06 | — |
+| NET-09 | `CSRGraph` topology (validated, 64-bit) and the Python `Graph` (from networkx, CSR, adjacency dict, scipy) | todo | P0 | S | 0.3 | NET-01 | — |
+| NET-10 | Network game interface v2: interaction schemes (edges, focal group, k+1 centred groups), aggregation operator, fitness evaluator with local invalidation and composition memo; port the games | todo | P0 | L | 0.3 | NET-09 | — |
+| NET-11 | Update-rule kernels (PC, BD, DB, LP) shared by sampling and the exact gradient, generic mutation layer, sum-tree BD, max-subtracted weights | todo | P0 | M | 0.3 | NET-10 | — |
+| NET-12 | Two-phase action resolution (identity, local, global) for strategies whose action depends on the network | todo | P1 | M | 0.3 | NET-10 | — |
+| NET-13 | Network driver and estimators on the new core, result objects, sweep; replace the 0.2.0 network API and delete the old engine; co-evolution moved to `legacy/` with its SE fixed | todo | P0 | L | 0.3 | NET-11, NET-12, NET-14, MC-03, PERF-04 | — |
+| NET-14 | Schedules for beta and mu (in generations or steps) for every update rule; replaces TDPC | todo | P1 | S | 0.3 | NET-11 | — |
+| NET-15 | Native-speed user extensions: numba `cfunc` network games and aggregation operators | todo | P2 | M | 0.3 | NET-06 | — |
+| NET-16 | Co-evolution (rewiring) on the new engine (`MutableGraph`), replacing the legacy classes | todo | P2 | L | later | NET-13 | — |
 
 ## Notes
+
+- **Redesign (2026-11-29, DECISIONS.md)**: the 0.2.0 engine is replaced, not fixed. NET-02 and
+  NET-04 are absorbed into NET-10 (k+1 groups are one of the interaction schemes; the per-group
+  evaluator replaces the string cache), NET-05 into NET-11 (the exact gradient is computed from the
+  same kernel as the sampler, so mutation is included by construction). Order: NET-01 (with
+  DOC-12), NET-09 → NET-10 → NET-11/NET-12/NET-14, then NET-13 (needs MC-03 statistics and the
+  PERF-04 RNG streams), then NET-06/NET-15. Bugs in the 0.2.0 engine found by the survey: SE of
+  `estimate_strategy_distribution` squares batch sums (also in co-evolution); fixation drops
+  undecided runs; TDPC schedules unreachable from Python; no gradient includes mutation; LP gradient
+  is a stub; `LocalRedistributionGame` counts poorer neighbours as richer; BD/DB `exp(beta f)` without
+  max subtraction; node labels unvalidated; seeds drawn inside OpenMP regions; sweep reports only
+  strategy 0; the BD gradient comment has T+/T- swapped (the code is right).
+- **NET-10 aggregation**: built-in operators (sum, mean, median, max, min) selected at construction
+  and dispatched outside the inner loop; user callables allowed (Python ones single-threaded).
+  Merge gate: built-ins within 2% of a hard-coded mean at N = 1e4 (regular and BA graphs).
+  Defaults: sum for edge (pairwise) games, mean for group games.
 
 - **NET-01**: a node's fitness must match the reference to floating-point
   precision on a fixed configuration, and long-run strategy frequencies must
