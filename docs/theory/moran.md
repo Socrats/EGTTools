@@ -18,7 +18,8 @@ weights are computed relative to the largest fitness; only their ratios matter.
 
 Neighbourhoods $\mathcal N(i)$ and degrees $d_i$ are those of the replacement graph (N 2.1).
 
-**Definition 2.1 (Birth-death).** In one elementary step, an individual $j$ is chosen to reproduce
+**Definition 2.1 (Birth-death).** Birth-death is defined for the asynchronous schedule (N 4.4) only.
+In one elementary step, an individual $j$ is chosen to reproduce
 with probability $w_j / \sum_l w_l$, and its offspring replaces an individual $i \in \mathcal N(j)$
 chosen uniformly (probability $1/d_j$) (Lieberman, Hauert & Nowak 2005). The offspring has $j$'s
 strategy, or mutates (N 4.5). For $s \ne x_i$,
@@ -28,15 +29,19 @@ P(i \to s) = (1 - \mu) \sum_{j \in \mathcal N(i),\, x_j = s} \frac{w_j}{W d_j}
 \;+\; \frac{\mu}{k - 1} \sum_{j \in \mathcal N(i)} \frac{w_j}{W d_j}, \qquad W = \sum_l w_l .
 $$
 
-**Definition 2.2 (Death-birth).** In one elementary step, an individual $i$ chosen uniformly dies,
-and an individual $j \in \mathcal N(i)$ chosen with probability
-$w_j / \sum_{l \in \mathcal N(i)} w_l$ reproduces into the vacancy with its strategy (Ohtsuki,
-Hauert, Lieberman & Nowak 2006), or the offspring mutates (N 4.5). For $s \ne x_i$,
+**Definition 2.2 (Death-birth).** An individual $i$ that updates dies, and an individual
+$j \in \mathcal N(i)$ chosen with probability $w_j / \sum_{l \in \mathcal N(i)} w_l$ reproduces
+into the vacancy with its strategy (Ohtsuki, Hauert, Lieberman & Nowak 2006), or the offspring
+mutates (N 4.5). As an individual rule (N 4.1), for $s \ne x_i$,
 
 $$
-P(i \to s) = \frac{1}{N}\left[(1 - \mu) \sum_{j \in \mathcal N(i),\, x_j = s}
-\frac{w_j}{\sum_{l \in \mathcal N(i)} w_l} + \frac{\mu}{k - 1}\right] .
+r_i(s) = (1 - \mu) \sum_{j \in \mathcal N(i),\, x_j = s}
+\frac{w_j}{\sum_{l \in \mathcal N(i)} w_l} + \frac{\mu}{k - 1} .
 $$
+
+The literature uses it asynchronously (one individual, chosen uniformly, dies per elementary
+step). EGTtools also allows the synchronous and partially synchronous schedules of N 4.4, in which
+every individual that updates is replaced at once from the same configuration.
 
 An individual without neighbours is never replaced under BD and changes under DB only by mutation.
 

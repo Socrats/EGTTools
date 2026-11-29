@@ -143,7 +143,7 @@ def matrix_game(a: np.ndarray):
 
 
 # ---------------------------------------------------------------------------
-# N 4: update rules (on the replacement graph); K[i, s] = P(individual i switches to s)
+# N 4: update rules (per individual, on the replacement graph) and update schedules
 # ---------------------------------------------------------------------------
 
 def fermi(beta, f_focal, f_model):
@@ -155,77 +155,97 @@ def _weights(fitness, beta):
     return np.exp(beta * (fitness - np.max(fitness)))
 
 
-def kernel(rule: str, structure, x: Configuration, fitness: np.ndarray, nb_strategies: int,
-           beta: float, mu: float, lp_scale: float = 1.0) -> np.ndarray:
-    """N 4.1 - N 4.3, M 2.1, M 2.2: K[i, s] = P(individual i switches from x_i to s != x_i).
+INDIVIDUAL_RULES = {"pc", "lp", "db"}   # N 4.1: each individual's own update distribution
+EVENT_RULES = {"bd"}                    # M 2.1: one reproduction event at a time (asynchronous only)
 
-    For the asynchronous rules (pc, bd, db) at most one individual changes per elementary step, so K
-    lists the probability of each possible single change. For the synchronous rule (lp) everyone
-    updates at once and K[i] is individual i's own distribution, independent across individuals.
-    Role models, parents and offspring come from the replacement graph. Mutation (N 4.5): the
-    individual being updated mutates with probability mu to a uniformly chosen different strategy.
-    """
+
+def individual_rule(rule: str, structure, x: Configuration, fitness: np.ndarray, nb_strategies: int,
+                    beta: float, mu: float, lp_scale: float = 1.0) -> np.ndarray:
+    """N 4.1 - N 4.3, M 2.2, N 4.5: R[i, s] = probability that individual i, when it updates, adopts
+    s != x_i. Role models and parents come from the replacement graph; with probability mu the
+    individual instead takes a uniformly chosen different strategy. R[i, x_i] is left 0 (staying)."""
     graph = as_structure(structure).replacement
     n, k = len(graph), nb_strategies
     out = np.zeros((n, k))
-    if rule == "pc":
-        for i in range(n):
-            if graph[i]:
+    w = _weights(fitness, beta) if rule == "db" else None
+    for i in range(n):
+        if graph[i]:
+            if rule == "pc":
                 for j in graph[i]:
                     if x[j] != x[i]:
-                        out[i, x[j]] += (1 - mu) / n / len(graph[i]) * fermi(beta, fitness[i], fitness[j])
-            for s in range(k):
-                if s != x[i]:
-                    out[i, s] += mu / n / (k - 1)
-    elif rule == "bd":
-        w = _weights(fitness, beta)
-        total = w.sum()
-        for j in range(n):  # j reproduces, replaces a uniformly chosen neighbour i
-            for i in graph[j]:
-                p_replace = w[j] / total / len(graph[j])
-                if x[j] != x[i]:
-                    out[i, x[j]] += (1 - mu) * p_replace
-                for s in range(k):
-                    if s != x[i]:
-                        out[i, s] += mu * p_replace / (k - 1)
-    elif rule == "db":
-        w = _weights(fitness, beta)
-        for i in range(n):  # i dies; a neighbour reproduces with probability proportional to its weight
-            if not graph[i]:
-                continue
-            local = sum(w[j] for j in graph[i])
-            for j in graph[i]:
-                if x[j] != x[i]:
-                    out[i, x[j]] += (1 - mu) / n * w[j] / local
-            for s in range(k):
-                if s != x[i]:
-                    out[i, s] += mu / n / (k - 1)
-    elif rule == "lp":
-        for i in range(n):  # every node updates at once
-            if graph[i]:
+                        out[i, x[j]] += (1 - mu) / len(graph[i]) * fermi(beta, fitness[i], fitness[j])
+            elif rule == "lp":
                 for j in graph[i]:
                     if x[j] != x[i] and fitness[j] > fitness[i]:
                         scale = max(len(graph[i]), len(graph[j])) * lp_scale
                         out[i, x[j]] += (1 - mu) / len(graph[i]) * min(1.0, (fitness[j] - fitness[i]) / scale)
-            for s in range(k):
-                if s != x[i]:
-                    out[i, s] += mu / (k - 1)
-    else:
-        raise ValueError(f"unknown update rule {rule!r}")
+            elif rule == "db":
+                local = sum(w[j] for j in graph[i])
+                for j in graph[i]:
+                    if x[j] != x[i]:
+                        out[i, x[j]] += (1 - mu) * w[j] / local
+            else:
+                raise ValueError(f"{rule!r} is not an individual update rule")
+        for s in range(k):
+            if s != x[i]:
+                out[i, s] += mu / (k - 1)
     return out
 
 
-SYNCHRONOUS = {"lp"}
+def birth_death_kernel(structure, x, fitness, nb_strategies, beta, mu) -> np.ndarray:
+    """M 2.1: K[i, s] = probability that, in one elementary step, individual i is replaced by an
+    offspring with strategy s != x_i (the offspring mutates with probability mu)."""
+    graph = as_structure(structure).replacement
+    n, k = len(graph), nb_strategies
+    out = np.zeros((n, k))
+    w = _weights(fitness, beta)
+    total = w.sum()
+    for j in range(n):
+        for i in graph[j]:
+            p_replace = w[j] / total / len(graph[j])
+            if x[j] != x[i]:
+                out[i, x[j]] += (1 - mu) * p_replace
+            for s in range(k):
+                if s != x[i]:
+                    out[i, s] += mu * p_replace / (k - 1)
+    return out
+
+
+def update_rate(schedule) -> float:
+    """N 4.4: 'asynchronous' (one individual per elementary step), 'synchronous' (everyone at once,
+    rate 1) or a rate alpha in (0, 1] (each individual updates independently with probability alpha)."""
+    if schedule == "synchronous":
+        return 1.0
+    if isinstance(schedule, (int, float)) and not isinstance(schedule, bool) and 0 < schedule <= 1:
+        return float(schedule)
+    raise ValueError(f"unknown update schedule {schedule!r}")
+
+
+def kernel(rule: str, structure, x: Configuration, fitness: np.ndarray, nb_strategies: int,
+           beta: float, mu: float, lp_scale: float = 1.0, schedule="asynchronous") -> np.ndarray:
+    """K[i, s] for one update. Asynchronous: the probability that the single change of an elementary
+    step is individual i switching to s (individual chosen uniformly: R[i, s] / N; BD: its event
+    kernel). Otherwise: individual i's own switching probability, alpha R[i, s], independent across
+    individuals."""
+    if rule in EVENT_RULES:
+        if schedule != "asynchronous":
+            raise ValueError(f"{rule!r} is a reproduction event and is only defined asynchronously")
+        return birth_death_kernel(structure, x, fitness, nb_strategies, beta, mu)
+    r = individual_rule(rule, structure, x, fitness, nb_strategies, beta, mu, lp_scale)
+    if schedule == "asynchronous":
+        return r / len(x)
+    return update_rate(schedule) * r
 
 
 def counts(x: Configuration, nb_strategies: int) -> np.ndarray:
     return np.bincount(np.asarray(x), minlength=nb_strategies)
 
 
-def gradient(rule, structure, x, fitness, nb_strategies, beta, mu, lp_scale=1.0) -> np.ndarray:
-    """N 5.1: expected change of the strategy counts in one update (an elementary step for the
-    asynchronous rules, a whole synchronous update for lp)."""
-    k_matrix = kernel(rule, structure, x, fitness, nb_strategies, beta, mu, lp_scale)
+def gradient(rule, structure, x, fitness, nb_strategies, beta, mu, lp_scale=1.0,
+             schedule="asynchronous") -> np.ndarray:
+    """N 5.1: expected change of the strategy counts in one update (an elementary step when
+    asynchronous, one update of the population otherwise)."""
+    k_matrix = kernel(rule, structure, x, fitness, nb_strategies, beta, mu, lp_scale, schedule)
     g = np.zeros(nb_strategies)
     for i in range(len(x)):
         for s in range(nb_strategies):
@@ -245,7 +265,7 @@ class ExactChain:
     ``structure`` is a ``Structure`` or a single graph (used for interaction and replacement)."""
 
     def __init__(self, structure, group_payoff, nb_strategies: int, rule: str, beta: float, mu: float,
-                 scheme: str = "edges", aggregation="sum", lp_scale: float = 1.0):
+                 scheme: str = "edges", aggregation="sum", lp_scale: float = 1.0, schedule="asynchronous"):
         structure = as_structure(structure)
         self.structure, self.k, self.rule = structure, nb_strategies, rule
         size_n = structure.population_size
@@ -257,8 +277,8 @@ class ExactChain:
         for m, x in enumerate(self.configurations):
             f = all_fitness(structure, x, group_payoff, nb_strategies, scheme, aggregation)
             self.fitness.append(f)
-            k_matrix = kernel(rule, structure, x, f, nb_strategies, beta, mu, lp_scale)
-            if rule in SYNCHRONOUS:
+            k_matrix = kernel(rule, structure, x, f, nb_strategies, beta, mu, lp_scale, schedule)
+            if schedule != "asynchronous":
                 per_node = []
                 for i in range(size_n):
                     row = k_matrix[i].copy()
@@ -272,7 +292,8 @@ class ExactChain:
                     y[i] = s
                     self.transition[m, index[tuple(y)]] += k_matrix[i, s]
                 self.transition[m, m] = 1.0 - self.transition[m].sum() + self.transition[m, m]
-        self.gradients = np.array([gradient(rule, structure, x, self.fitness[m], nb_strategies, beta, mu, lp_scale)
+        self.gradients = np.array([gradient(rule, structure, x, self.fitness[m], nb_strategies, beta, mu, lp_scale,
+                                            schedule)
                                    for m, x in enumerate(self.configurations)])
         self.count_vectors = np.array([counts(x, nb_strategies) for x in self.configurations])
 

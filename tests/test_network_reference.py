@@ -160,36 +160,79 @@ def test_birth_death_is_not_isothermal_on_a_star():
 # Kernel and chain consistency
 # ---------------------------------------------------------------------------
 
-@pytest.mark.parametrize("rule", ["pc", "bd", "db", "lp"])
-def test_kernel_is_a_valid_probability(rule):
+COMBINATIONS = [(rule, schedule) for rule in sorted(ref.INDIVIDUAL_RULES)
+                for schedule in ["asynchronous", "synchronous", 0.5]] + [("bd", "asynchronous")]
+
+
+@pytest.mark.parametrize("rule,schedule", COMBINATIONS)
+def test_kernel_is_a_valid_probability(rule, schedule):
     g = ref.random_connected_graph(6, 3, seed=2)
     game = ref.matrix_game(A3)
     for x in [(0, 1, 2, 0, 1, 2), (0, 0, 0, 1, 1, 2), (2,) * 6]:
         f = ref.all_fitness(g, x, game, 3, "edges", "sum")
-        k_matrix = ref.kernel(rule, g, x, f, 3, 1.3, 0.05, lp_scale=10.0)
+        k_matrix = ref.kernel(rule, g, x, f, 3, 1.3, 0.05, lp_scale=10.0, schedule=schedule)
         assert np.all(k_matrix >= 0)
-        if rule in ref.SYNCHRONOUS:
-            assert np.all(k_matrix.sum(axis=1) <= 1 + 1e-12)
+        if schedule == "asynchronous":
+            assert k_matrix.sum() <= 1 + 1e-12  # at most one change per elementary step
         else:
-            assert k_matrix.sum() <= 1 + 1e-12
+            assert np.all(k_matrix.sum(axis=1) <= 1 + 1e-12)  # each individual's own distribution
 
 
-@pytest.mark.parametrize("rule", ["pc", "bd", "db", "lp"])
-def test_chain_rows_sum_to_one_and_gradient_is_the_expected_change(rule):
+@pytest.mark.parametrize("rule,schedule", COMBINATIONS)
+def test_chain_rows_sum_to_one_and_gradient_is_the_expected_change(rule, schedule):
     g = ref.path_graph(5)
-    chain = ref.ExactChain(g, ref.matrix_game(A), 2, rule, 1.0, 0.1, "edges", "sum", lp_scale=6.0)
+    chain = ref.ExactChain(g, ref.matrix_game(A), 2, rule, 1.0, 0.1, "edges", "sum", lp_scale=6.0, schedule=schedule)
     np.testing.assert_allclose(chain.transition.sum(axis=1), 1.0, atol=1e-12)
     expected_change = chain.transition @ chain.count_vectors - chain.count_vectors
     np.testing.assert_allclose(chain.gradients, expected_change, atol=1e-12)
 
 
-def test_without_mutation_homogeneous_configurations_are_absorbing():
-    for rule in ["pc", "bd", "db", "lp"]:
-        chain = ref.ExactChain(ref.cycle_graph(5), ref.matrix_game(A), 2, rule, 1.0, 0.0, "edges", "sum",
-                               lp_scale=6.0)
-        for m, x in enumerate(chain.configurations):
-            if len(set(x)) == 1:
-                assert chain.transition[m, m] == pytest.approx(1.0)
+@pytest.mark.parametrize("rule,schedule", COMBINATIONS)
+def test_without_mutation_homogeneous_configurations_are_absorbing(rule, schedule):
+    chain = ref.ExactChain(ref.cycle_graph(5), ref.matrix_game(A), 2, rule, 1.0, 0.0, "edges", "sum",
+                           lp_scale=6.0, schedule=schedule)
+    for m, x in enumerate(chain.configurations):
+        if len(set(x)) == 1:
+            assert chain.transition[m, m] == pytest.approx(1.0)
+
+
+# ---------------------------------------------------------------------------
+# N 4.4: the schedule is separate from the rule
+# ---------------------------------------------------------------------------
+
+def test_asynchronous_kernel_is_the_individual_rule_over_n():
+    g, x = ref.cycle_graph(6), (0, 1, 1, 0, 1, 0)
+    f = ref.all_fitness(g, x, ref.matrix_game(A), 2, "edges", "sum")
+    for rule in sorted(ref.INDIVIDUAL_RULES):
+        r = ref.individual_rule(rule, g, x, f, 2, 1.0, 0.05, lp_scale=6.0)
+        np.testing.assert_allclose(ref.kernel(rule, g, x, f, 2, 1.0, 0.05, 6.0, "asynchronous"), r / 6)
+        np.testing.assert_allclose(ref.kernel(rule, g, x, f, 2, 1.0, 0.05, 6.0, "synchronous"), r)
+        np.testing.assert_allclose(ref.kernel(rule, g, x, f, 2, 1.0, 0.05, 6.0, 0.25), 0.25 * r)
+
+
+def test_rate_one_is_synchronous():
+    g = ref.path_graph(4)
+    for rule in sorted(ref.INDIVIDUAL_RULES):
+        one = ref.ExactChain(g, ref.matrix_game(A), 2, rule, 1.0, 0.1, lp_scale=6.0, schedule=1.0)
+        sync = ref.ExactChain(g, ref.matrix_game(A), 2, rule, 1.0, 0.1, lp_scale=6.0, schedule="synchronous")
+        np.testing.assert_allclose(one.transition, sync.transition)
+
+
+def test_the_schedule_changes_the_dynamics():
+    """The same rule gives different long-run behaviour under different schedules (Huberman &
+    Glance 1993; Grilo & Correia 2011)."""
+    g = ref.path_graph(5)
+    distributions = [ref.ExactChain(g, ref.matrix_game(A), 2, "pc", 2.0, 0.05, schedule=schedule).strategy_distribution()
+                     for schedule in ["asynchronous", "synchronous"]]
+    assert not np.allclose(*distributions, atol=1e-3)
+
+
+def test_birth_death_is_only_asynchronous():
+    g, x = ref.cycle_graph(4), (0, 1, 0, 1)
+    f = ref.all_fitness(g, x, ref.matrix_game(A), 2, "edges", "sum")
+    for schedule in ["synchronous", 0.5]:
+        with pytest.raises(ValueError, match="only defined asynchronously"):
+            ref.kernel("bd", g, x, f, 2, 1.0, 0.0, schedule=schedule)
 
 
 def test_neutral_fixation_is_one_over_n_on_regular_graphs():

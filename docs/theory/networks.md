@@ -63,31 +63,42 @@ the user. The defaults are the sum for pairwise games, which gives the accumulat
 $\sum_{j \in \mathcal N_I(i)} A_{y_i y_j}$ (Santos & Pacheco 2005), and the mean for group games
 (Santos, Santos & Pacheco 2008). An individual in no group has fitness 0.
 
-## 4. Update rules
+## 4. Update rules and schedules
 
-Each rule gives the probability $P(i \to s)$ that individual $i$ switches to strategy $s \ne x_i$ in
-one update. Role models, parents and offspring are taken from the replacement graph.
+An update rule says what an individual adopts when it updates; a schedule says which individuals
+update at once. The two are chosen separately (Huberman & Glance 1993; Grilo & Correia 2011). Role
+models and parents are taken from the replacement graph.
 
-**Definition 4.1 (Pairwise comparison).** In one elementary step an individual $i$ chosen uniformly
-picks $j \in \mathcal N(i)$ uniformly and adopts $x_j$ with probability $\phi(f_i, f_j)$, the Fermi
-function of PC 3.1 (Szabó & Tőke 1998; Szabó & Fáth 2007):
+**Definition 4.1 (Individual update rule).** A rule gives, for an individual $i$ that updates, the
+probability $r_i(s)$ of adopting each strategy $s \ne x_i$, from the current configuration; with
+probability $1 - \sum_{s \ne x_i} r_i(s)$ it keeps $x_i$.
+
+**Definition 4.2 (Pairwise comparison).** Individual $i$ picks $j \in \mathcal N(i)$ uniformly and
+adopts $x_j$ with probability $\phi(f_i, f_j)$, the Fermi function of PC 3.1 (Szabó & Tőke 1998;
+Szabó & Fáth 2007):
 
 $$
-P(i \to s) = \frac{1}{N}\left[(1 - \mu)\,\frac{1}{d_i} \sum_{j \in \mathcal N(i),\, x_j = s}
-\phi(f_i, f_j) + \frac{\mu}{k - 1}\right] .
+r_i(s) = (1 - \mu)\,\frac{1}{d_i} \sum_{j \in \mathcal N(i),\, x_j = s} \phi(f_i, f_j)
++ \frac{\mu}{k - 1} .
 $$
 
-**Definition 4.2 (Birth-death and death-birth).** As defined in M 2.1 and M 2.2.
+**Definition 4.3 (Linear-proportional imitation).** Individual $i$ picks $j \in \mathcal N(i)$
+uniformly and, if $f_j > f_i$, adopts $x_j$ with probability $(f_j - f_i)/(\max(d_i, d_j)\, D)$,
+where $D$ is a payoff scale (the largest payoff difference of the game) (Santos, Pacheco & Lenaerts
+2006).
 
-**Definition 4.3 (Linear-proportional imitation, synchronous).** All individuals update at once
-(Santos, Pacheco & Lenaerts 2006): individual $i$ picks $j \in \mathcal N(i)$ uniformly and, if
-$f_j > f_i$, adopts $x_j$ with probability $(f_j - f_i)/(\max(d_i, d_j)\, D)$, where $D$ is a
-payoff scale (the largest payoff difference of the game). Each individual mutates independently
-with probability $\mu$ (Definition 4.5).
+Death-birth (M 2.2) is also an individual rule: the individual that updates is the one that dies.
+Birth-death (M 2.1) is not: one event couples the individual that reproduces and the one it
+replaces, so it is defined only for the asynchronous schedule.
 
-**Definition 4.4 (Time).** For the asynchronous rules (4.1, 4.2) one elementary step updates one
-individual and a generation is $N$ steps; for the synchronous rule a generation is one update of the
-whole population.
+**Definition 4.4 (Schedules).**
+
+- *Asynchronous*: in each elementary step one individual, chosen uniformly, updates, so
+  $P(i \to s) = r_i(s) / N$; a generation is $N$ elementary steps.
+- *Synchronous*: every individual updates at once from the same configuration, independently;
+  a generation is one such update.
+- *Partially synchronous* with rate $\alpha \in (0, 1]$: in each update every individual updates
+  independently with probability $\alpha$ (Grilo & Correia 2011); $\alpha = 1$ is synchronous.
 
 **Definition 4.5 (Mutation).** In every rule, the individual being updated takes, with probability
 $\mu$, a strategy chosen uniformly among the $k - 1$ other strategies instead of the one the rule
@@ -102,8 +113,9 @@ $$
 \mathbf G(\mathbf x) = \sum_i \sum_{s \ne x_i} P(i \to s)\,(\mathbf e_s - \mathbf e_{x_i}) ,
 $$
 
-per elementary step for the asynchronous rules and per generation for the synchronous one. It
-includes mutation.
+per elementary step under the asynchronous schedule and per update otherwise, where
+$P(i \to s)$ is the probability that individual $i$ switches to $s$ in that update. It includes
+mutation.
 
 **Definition 5.2 (Average gradient of selection).** For a count vector $\mathbf n$, the average
 gradient is the mean of $\mathbf G$ over the configurations with those counts, weighted by how
@@ -115,9 +127,9 @@ $\bar{\mathbf G}(\mathbf n) = \sum_{\mathbf n(\mathbf x) = \mathbf n} \pi(\mathb
 ## 6. The exact chain
 
 **Definition 6.1 (Configuration chain).** The process is a Markov chain on the $k^N$ configurations,
-with the transition probabilities of Section 4: for the asynchronous rules
+with the transition probabilities of Section 4: under the asynchronous schedule
 $P(\mathbf x \to \mathbf x')$ is $P(i \to s)$ when $\mathbf x'$ differs from $\mathbf x$ only in
-individual $i$, which holds $s$; for the synchronous rule it is the product over individuals of
+individual $i$, which holds $s$; under the other schedules it is the product over individuals of
 their own update probabilities.
 
 **Definition 6.2 (Stationary distribution and strategy frequencies).** With $\mu > 0$ the chain has
@@ -139,6 +151,10 @@ land, each checked against these definitions and against the exact chain of Sect
 
 ## References
 
+- Grilo, C. & Correia, L. (2011). Effects of asynchronism on evolutionary games. *Journal of
+  Theoretical Biology* 269(1), 109–122.
+- Huberman, B. A. & Glance, N. S. (1993). Evolutionary games and computer simulations. *PNAS*
+  90(16), 7716–7718.
 - Ohtsuki, H., Pacheco, J. M. & Nowak, M. A. (2007). Evolutionary graph theory: breaking the
   symmetry between interaction and replacement. *Journal of Theoretical Biology* 246(4), 681–694.
 - Pinheiro, F. L., Pacheco, J. M. & Santos, F. C. (2012). From local to global dilemmas in social

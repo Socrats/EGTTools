@@ -78,8 +78,9 @@ to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 - **Documentation:** theory pages for *evolutionary dynamics in structured populations* (the
   population of individuals and its structure, an interaction graph and a replacement graph;
   interaction schemes: edges, the focal group, and the groups centred on an individual and its
-  neighbours; aggregation of an individual's payoffs over its groups; pairwise comparison, birth-death, death-birth and synchronous
-  linear-proportional rules with mutation; the gradient of selection; the exact chain over
+  neighbours; aggregation of an individual's payoffs over its groups; pairwise comparison,
+  birth-death, death-birth and linear-proportional rules with mutation, and asynchronous,
+  synchronous or partially synchronous schedules; the gradient of selection; the exact chain over
   configurations) and for the *birth-death and death-birth* processes. They specify the network
   engine being rebuilt for this release.
 
