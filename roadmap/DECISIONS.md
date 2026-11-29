@@ -3,6 +3,25 @@
 Newest first. Each entry gives the date, the decision, the reasoning, and the
 affected task IDs.
 
+## 2026-11-29: Network engine redesigned and replaced
+The 0.2.0 network code (one estimator class per update rule, a game interface that sees only the
+counts of neighbour strategies, several copies of the fitness, step and gradient code) is replaced
+by a new C++ core that keeps the population (the individuals and their strategies) separate from
+its structure (an interaction graph and a replacement graph over the individuals, by default the
+same; a complete graph is the well-mixed case, and rewiring later changes only the structure): a
+validated CSR graph type; a game interface that computes the payoffs of one
+group from its action counts, with the interaction scheme (edges, the focal group, or the k+1
+groups centred on a node and its neighbours) and the aggregation over a node's groups (sum, mean,
+median, max, min or user-defined) chosen by the user; optional resolution of actions from the
+network before payoffs; update rules (what an updating individual adopts) separate from update
+schedules (asynchronous, synchronous or partially synchronous), with birth-death, an event coupling
+two individuals, asynchronous only; one transition kernel per rule and schedule, used by both the
+sampler and the exact gradient. The 0.2.0 Python network classes are removed without deprecation wrappers (the
+network module was never a stable API); the CHANGELOG gives the replacement for each. The
+co-evolutionary classes stay, with their standard error fixed, until they are rebuilt on the new
+engine. numba is benchmarked against the new core before any numba engine is added. Defaults: sum
+over edges for pairwise games, mean over groups for group games. Affects NET-01..16, DOC-12.
+
 ## 2026-11-21: C++ tests are opt-in; known bugs are expected failures
 The C++ tests (Catch2 v3) are built only with `BUILD_NUMERICAL_TESTS=ON`; wheel and conda builds
 never ran them. With vcpkg, Catch2 comes from the manifest feature `tests`, which the option

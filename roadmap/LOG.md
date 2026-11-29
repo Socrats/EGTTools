@@ -2,6 +2,8 @@
 
 Newest first. One line per change: `YYYY-MM-DD · ID · what happened`.
 
+- 2026-11-29 · NET · Redesign planned (DECISIONS.md): NET-01 redefined (theory pages + engine-neutral reference); NET-09..16 added; NET-02, NET-04, NET-05 dropped (absorbed into NET-10/NET-11); NET-03, NET-06 re-pointed to the new core.
+- 2026-11-29 · NET-01 · Started (branch `net-01-reference`).
 - 2026-11-27 · API-14 · Added and done: `StochDynamics` deprecated (warning on construction); theory pages list only `PairwiseComparison`.
 - 2026-11-27 · DOC-12 · Part 1 merged (`017cd6f4`): theory pages for fixation and the small-mutation limit, with spec tests; Moran and network pages follow with NET-01.
 - 2026-11-24 · SOL-12, SOL-13, SOL-14 · Added: exact absorption probabilities and times, fixation and sojourn times, and mean first-passage times (0.4). README v0.4.0 count recounted: 35 (it said 33 with 32 tasks).

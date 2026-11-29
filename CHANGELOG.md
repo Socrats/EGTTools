@@ -75,6 +75,14 @@ to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
   `nb_generations` updates. No results change.
 - **Documentation:** a theory page for the *small-mutation limit*: the reduced chain on the
   homogeneous states (and its log-space form), its stationary distribution, and the invasion graph.
+- **Documentation:** theory pages for *evolutionary dynamics in structured populations* (the
+  population of individuals and its structure, an interaction graph and a replacement graph;
+  interaction schemes: edges, the focal group, and the groups centred on an individual and its
+  neighbours; aggregation of an individual's payoffs over its groups; pairwise comparison,
+  birth-death, death-birth and linear-proportional rules with mutation, and asynchronous,
+  synchronous or partially synchronous schedules; the gradient of selection; the exact chain over
+  configurations) and for the *birth-death and death-birth* processes. They specify the network
+  engine being rebuilt for this release.
 
 ### Changes to numerical results
 
@@ -135,6 +143,10 @@ to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 - Spec tests for the small-mutation-limit page (`tests/test_sml_equations.py`), including the
   log-space matrices under strong selection (against a high-precision solution) and the convergence
   of the full chain to the small-mutation limit as the mutation probability goes to 0.
+- `tests/network_reference.py` transcribes the structured-population definitions independently of
+  the library, including the exact Markov chain over configurations for small populations; its self-tests check it
+  against the well-mixed process on complete graphs, the closed-form birth-death and death-birth
+  fixation probabilities, and the isothermal theorem.
 - **The C++ tests use Catch2 v3.** The 23 test programs, 15 of which only printed results, are now
   one program, `egttools_tests`, with 73 test cases, each a separate CTest test. Every test case
   checks its results against an independent reference: the definitions in
