@@ -158,6 +158,6 @@ Update this table when tasks change. Recount a milestone (here 0.2) from the rep
 | Milestone | Done / total |
 |-----------|-------------|
 | v0.2.0 | 22 / 22 |
-| v0.3.0 | 27 / 84 |
+| v0.3.0 | 28 / 84 |
 | v0.4.0 | 0 / 35 |
 | later  | 0 / 6 |

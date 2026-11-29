@@ -26,7 +26,7 @@ Findings so far:
 | NET-06 | Benchmark the new C++ engine (incremental vs scratch recomputation) vs a numba engine (CSR, pluggable `njit` payoffs) | todo | P0 | M | 0.3 | NET-13 | — |
 | NET-07 | (if NET-06 favours numba) numba network engine; numba becomes a dependency | todo | P1 | L | 0.3 | NET-06 | — |
 | NET-08 | JAX `vmap` ensemble backend for synchronous rules / many-replicate sweeps | todo | P3 | L | later | NET-06 | — |
-| NET-09 | Population structure: `CSRGraph` (validated, 64-bit) and `Structure` (interaction and replacement graphs over the population, by default the same), with the Python `Graph` (from networkx, CSR, adjacency dict, scipy) | review | P0 | S | 0.3 | NET-01 | — |
+| NET-09 | Population structure: `CSRGraph` (validated, 64-bit) and `Structure` (interaction and replacement graphs over the population, by default the same), with the Python `Graph` (from networkx, CSR, adjacency dict, scipy) | done | P0 | S | 0.3 | NET-01 | `c0942a8c` |
 | NET-10 | Group games (`GroupGame`: payoffs of one group from its action counts), interaction schemes (edges, focal group, centred groups), aggregation operator, games assigned per group (environment layer), fitness evaluator with local invalidation and composition memo; port the games | review | P0 | L | 0.3 | NET-09 | — |
 | NET-11 | Update rules as individual distributions (PC, LP, DB) or events (BD), separate from update schedules (asynchronous, synchronous, partial rate alpha); one kernel shared by sampling and the exact gradient; generic mutation layer; sum-tree BD; max-subtracted weights | todo | P0 | M | 0.3 | NET-10 | — |
 | NET-12 | Two-phase action resolution (identity, local, global) for strategies whose action depends on the network | todo | P1 | M | 0.3 | NET-10 | — |
