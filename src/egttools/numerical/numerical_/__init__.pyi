@@ -8,6 +8,7 @@ import numpy.typing
 import scipy.sparse
 import typing
 from . import DataStructures
+from . import _networks
 from . import behaviors
 from . import distributions
 from . import games

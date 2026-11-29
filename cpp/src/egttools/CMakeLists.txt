@@ -35,6 +35,7 @@ add_library(EGTTools::core ALIAS egttools_core)
 add_subdirectory(utils)
 add_subdirectory(finite_populations)
 add_subdirectory(infinite_populations)
+add_subdirectory(networks)
 
 target_include_directories(egttools_core PUBLIC
         "$<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/cpp/include>"

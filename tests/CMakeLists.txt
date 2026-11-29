@@ -60,6 +60,7 @@ add_executable(egttools_tests
         cpp/test_replicator_dynamics.cpp
         cpp/test_networks.cpp
         cpp/test_mls.cpp
+        cpp/test_graph.cpp
 )
 if (APPLE)
     # Checks that Accelerate's BLAS is linked and gives the right result.
