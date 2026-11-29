@@ -28,7 +28,7 @@ Findings so far:
 | NET-08 | JAX `vmap` ensemble backend for synchronous rules / many-replicate sweeps | todo | P3 | L | later | NET-06 | — |
 | NET-09 | Population structure: `CSRGraph` (validated, 64-bit) and `Structure` (interaction and replacement graphs over the population, by default the same), with the Python `Graph` (from networkx, CSR, adjacency dict, scipy) | todo | P0 | S | 0.3 | NET-01 | — |
 | NET-10 | Network game interface v2: interaction schemes (edges, focal group, k+1 centred groups), aggregation operator, fitness evaluator with local invalidation and composition memo; port the games | todo | P0 | L | 0.3 | NET-09 | — |
-| NET-11 | Update-rule kernels (PC, BD, DB, LP) shared by sampling and the exact gradient, generic mutation layer, sum-tree BD, max-subtracted weights | todo | P0 | M | 0.3 | NET-10 | — |
+| NET-11 | Update rules as individual distributions (PC, LP, DB) or events (BD), separate from update schedules (asynchronous, synchronous, partial rate alpha); one kernel shared by sampling and the exact gradient; generic mutation layer; sum-tree BD; max-subtracted weights | todo | P0 | M | 0.3 | NET-10 | — |
 | NET-12 | Two-phase action resolution (identity, local, global) for strategies whose action depends on the network | todo | P1 | M | 0.3 | NET-10 | — |
 | NET-13 | Network driver and estimators on the new core, result objects, sweep; replace the 0.2.0 network API and delete the old engine; co-evolution moved to `legacy/` with its SE fixed | todo | P0 | L | 0.3 | NET-11, NET-12, NET-14, MC-03, PERF-04 | — |
 | NET-14 | Schedules for beta and mu (in generations or steps) for every update rule; replaces TDPC | todo | P1 | S | 0.3 | NET-11 | — |
@@ -75,6 +75,11 @@ Findings so far:
   their strategies; the structure is an interaction graph (groups, fitness) and a replacement graph
   (role models, parents, offspring), by default the same (Ohtsuki, Pacheco & Nowak 2007). The
   reference has a `Structure` class; 2 more tests check the split (25 in all).
+  Rules and schedules are separate (user, 2026-11-29; Huberman & Glance 1993, Grilo & Correia 2011):
+  a rule gives each updating individual's distribution r_i(s); a schedule (asynchronous, synchronous,
+  partial rate alpha) chooses who updates. BD is an event coupling two individuals, so it is
+  asynchronous only; DB is an individual rule (synchronous DB is EGTtools' own definition, no graph
+  source found). 50 reference tests cover every valid rule-schedule pair.
   Mutation semantics chosen: the updated node takes a uniformly chosen different strategy (BD: the
   replaced node). Isolated nodes allowed (fitness 0; change only by mutation). Engine-specific tests
   come with NET-10..13.
