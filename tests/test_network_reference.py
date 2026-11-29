@@ -197,3 +197,31 @@ def test_neutral_fixation_is_one_over_n_on_regular_graphs():
     for rule in ["pc", "bd", "db"]:
         chain = ref.ExactChain(ref.cycle_graph(6), ref.matrix_game(A), 2, rule, 0.0, 0.0, "edges", "sum")
         assert chain.fixation_probability(0, 1) == pytest.approx(1 / 6, rel=1e-10)
+
+
+# ---------------------------------------------------------------------------
+# N 2.1: interaction and replacement graphs are separate
+# ---------------------------------------------------------------------------
+
+def test_fitness_uses_the_interaction_graph_and_the_kernel_the_replacement_graph():
+    star, cycle = ref.star_graph(6), ref.cycle_graph(6)
+    x = (0, 1, 1, 0, 1, 0)
+    game = ref.matrix_game(A)
+    one = ref.Structure(interaction=star, replacement=cycle)
+    two = ref.Structure(interaction=star, replacement=star)
+    f_one = ref.all_fitness(one, x, game, 2, "edges", "sum")
+    np.testing.assert_array_equal(f_one, ref.all_fitness(two, x, game, 2, "edges", "sum"))
+    np.testing.assert_array_equal(f_one, ref.all_fitness(star, x, game, 2, "edges", "sum"))
+    # Same fitness, different replacement graph: different kernel.
+    assert not np.allclose(ref.kernel("pc", one, x, f_one, 2, 1.0, 0.0), ref.kernel("pc", two, x, f_one, 2, 1.0, 0.0))
+
+
+def test_isothermal_theorem_depends_on_the_replacement_graph_only():
+    """With constant fitness (mean aggregation of a payoff that ignores the co-player), BD on a
+    regular replacement graph gives the Moran value whatever the interaction graph is."""
+    beta = 0.7
+    constant = np.array([[1.0, 1.0], [0.4, 0.4]])
+    structure = ref.Structure(interaction=ref.star_graph(6), replacement=ref.cycle_graph(6))
+    chain = ref.ExactChain(structure, ref.matrix_game(constant), 2, "bd", beta, 0.0, "edges", "mean")
+    r = np.exp(beta * (constant[0, 0] - constant[1, 0]))
+    assert chain.fixation_probability(0, 1) == pytest.approx((1 - 1 / r) / (1 - 1 / r ** 6), rel=1e-10)

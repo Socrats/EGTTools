@@ -1,15 +1,17 @@
-"""Engine-neutral reference for evolutionary dynamics on networks (``docs/theory/networks.md``).
+"""Engine-neutral reference for evolution in structured populations (``docs/theory/networks.md``).
 
-Direct transcriptions of the definitions on the networks page (cited as N 2.1, N 3.2, ...), written
-for clarity on small graphs: the groups of each interaction scheme, node fitness with an
+Direct transcriptions of the definitions on that page (cited as N 2.1, N 4.1, ...), written for
+clarity on small populations: the groups of each interaction scheme, individual fitness with an
 aggregation operator, the one-step transition kernel of each update rule (with mutation), and the
 exact Markov chain over configurations, which gives stationary distributions, fixation
-probabilities and conditional gradients without simulation. The library's network engine is tested
-against these functions; nothing here calls it.
+probabilities and conditional gradients without simulation. The library's engine is tested against
+these functions; nothing here calls it.
 
-Conventions: a graph is a list of sorted neighbour lists over nodes 0..N-1; a configuration is a
-tuple of strategies (one per node); a game is a function ``group_payoff(counts) -> payoffs`` that
-returns, for the action counts of one group (focal included), the payoff of each action.
+The population (N 1.1) is the individuals 0..N-1 and their strategies; a configuration is a tuple
+with one strategy per individual. The structure (N 2.1) is a ``Structure``: an interaction graph and
+a replacement graph over the same individuals, each a list of sorted neighbour lists. A game is a
+function ``group_payoff(counts) -> payoffs`` giving, for the action counts of one group (all members
+included), the payoff of each action.
 """
 import itertools
 import math
@@ -22,7 +24,7 @@ Configuration = Tuple[int, ...]
 
 
 # ---------------------------------------------------------------------------
-# Graphs (small test topologies)
+# N 2.1: structure (graphs over the individuals)
 # ---------------------------------------------------------------------------
 
 def graph_from_edges(nb_nodes: int, edges: Sequence[Tuple[int, int]]) -> Graph:
@@ -60,12 +62,31 @@ def random_connected_graph(n: int, nb_extra_edges: int, seed: int) -> Graph:
     return graph_from_edges(n, sorted(edges))
 
 
+class Structure:
+    """N 2.1: the interaction graph (who plays with whom) and the replacement graph (whose strategy
+    an individual can adopt, or whom an offspring replaces). By default both are the same graph."""
+
+    def __init__(self, interaction: Graph, replacement: Graph = None):
+        self.interaction = interaction
+        self.replacement = interaction if replacement is None else replacement
+        if len(self.replacement) != len(self.interaction):
+            raise ValueError("both graphs must be over the same individuals")
+
+    @property
+    def population_size(self) -> int:
+        return len(self.interaction)
+
+
+def as_structure(structure) -> Structure:
+    return structure if isinstance(structure, Structure) else Structure(structure)
+
+
 # ---------------------------------------------------------------------------
-# N 2: interactions and fitness
+# N 2.2 - N 3.2: interactions and fitness (on the interaction graph)
 # ---------------------------------------------------------------------------
 
 def groups_of_node(graph: Graph, node: int, scheme: str) -> List[List[int]]:
-    """N 2.1: the groups a node belongs to (each group is a list of nodes)."""
+    """N 2.2: the groups an individual belongs to on the interaction graph (lists of individuals)."""
     if scheme == "edges":
         return [[node, j] for j in graph[node]]
     if scheme == "focal":
@@ -80,12 +101,13 @@ AGGREGATIONS: Dict[str, Callable[[np.ndarray], float]] = {
 }
 
 
-def node_fitness(graph: Graph, actions: Configuration, node: int, group_payoff, nb_actions: int,
+def node_fitness(structure, actions: Configuration, node: int, group_payoff, nb_actions: int,
                  scheme: str, aggregation) -> float:
-    """N 2.3: aggregate the node's payoff over every group it belongs to (N 2.2).
+    """N 3.2: aggregate the individual's payoff (N 3.1) over every group it belongs to.
 
-    A node without groups (an isolated node under 'edges') has fitness 0.
+    An individual in no group (isolated under 'edges') has fitness 0.
     """
+    graph = as_structure(structure).interaction
     payoffs = []
     for group in groups_of_node(graph, node, scheme):
         counts = np.bincount([actions[m] for m in group], minlength=nb_actions)
@@ -96,9 +118,10 @@ def node_fitness(graph: Graph, actions: Configuration, node: int, group_payoff, 
     return float(operator(np.array(payoffs)))
 
 
-def all_fitness(graph, actions, group_payoff, nb_actions, scheme, aggregation) -> np.ndarray:
-    return np.array([node_fitness(graph, actions, i, group_payoff, nb_actions, scheme, aggregation)
-                     for i in range(len(graph))])
+def all_fitness(structure, actions, group_payoff, nb_actions, scheme, aggregation) -> np.ndarray:
+    structure = as_structure(structure)
+    return np.array([node_fitness(structure, actions, i, group_payoff, nb_actions, scheme, aggregation)
+                     for i in range(structure.population_size)])
 
 
 def matrix_game(a: np.ndarray):
@@ -120,7 +143,7 @@ def matrix_game(a: np.ndarray):
 
 
 # ---------------------------------------------------------------------------
-# N 3: update rules; kernel[i][s] = P(node i switches to strategy s) in one step
+# N 4: update rules (on the replacement graph); K[i, s] = P(individual i switches to s)
 # ---------------------------------------------------------------------------
 
 def fermi(beta, f_focal, f_model):
@@ -132,16 +155,17 @@ def _weights(fitness, beta):
     return np.exp(beta * (fitness - np.max(fitness)))
 
 
-def kernel(rule: str, graph: Graph, x: Configuration, fitness: np.ndarray, nb_strategies: int,
+def kernel(rule: str, structure, x: Configuration, fitness: np.ndarray, nb_strategies: int,
            beta: float, mu: float, lp_scale: float = 1.0) -> np.ndarray:
-    """N 3.1 - N 3.4: matrix K[i, s] = P(node i switches from x_i to s != x_i) in one update.
+    """N 4.1 - N 4.3, M 2.1, M 2.2: K[i, s] = P(individual i switches from x_i to s != x_i).
 
-    For the asynchronous rules (pc, bd, db) at most one node changes per elementary step, so K
-    lists the probability of each possible single change. For the synchronous rule (lp) every node
-    updates at once and K[i] is node i's own distribution, independent across nodes.
-    Mutation (N 3.5): the node that is updated mutates with probability mu to a uniformly chosen
-    different strategy.
+    For the asynchronous rules (pc, bd, db) at most one individual changes per elementary step, so K
+    lists the probability of each possible single change. For the synchronous rule (lp) everyone
+    updates at once and K[i] is individual i's own distribution, independent across individuals.
+    Role models, parents and offspring come from the replacement graph. Mutation (N 4.5): the
+    individual being updated mutates with probability mu to a uniformly chosen different strategy.
     """
+    graph = as_structure(structure).replacement
     n, k = len(graph), nb_strategies
     out = np.zeros((n, k))
     if rule == "pc":
@@ -198,12 +222,12 @@ def counts(x: Configuration, nb_strategies: int) -> np.ndarray:
     return np.bincount(np.asarray(x), minlength=nb_strategies)
 
 
-def gradient(rule, graph, x, fitness, nb_strategies, beta, mu, lp_scale=1.0) -> np.ndarray:
-    """N 4.1: expected change of the strategy counts in one update (an elementary step for the
+def gradient(rule, structure, x, fitness, nb_strategies, beta, mu, lp_scale=1.0) -> np.ndarray:
+    """N 5.1: expected change of the strategy counts in one update (an elementary step for the
     asynchronous rules, a whole synchronous update for lp)."""
-    k_matrix = kernel(rule, graph, x, fitness, nb_strategies, beta, mu, lp_scale)
+    k_matrix = kernel(rule, structure, x, fitness, nb_strategies, beta, mu, lp_scale)
     g = np.zeros(nb_strategies)
-    for i in range(len(graph)):
+    for i in range(len(x)):
         for s in range(nb_strategies):
             if s != x[i]:
                 g[s] += k_matrix[i, s]
@@ -212,44 +236,48 @@ def gradient(rule, graph, x, fitness, nb_strategies, beta, mu, lp_scale=1.0) -> 
 
 
 # ---------------------------------------------------------------------------
-# N 5: the exact chain over configurations
+# N 6: the exact chain over configurations
 # ---------------------------------------------------------------------------
 
 class ExactChain:
-    """N 5.1: the Markov chain over the k^N configurations, built from the kernel."""
+    """N 6.1: the Markov chain over the k^N configurations, built from the kernel.
 
-    def __init__(self, graph: Graph, group_payoff, nb_strategies: int, rule: str, beta: float, mu: float,
+    ``structure`` is a ``Structure`` or a single graph (used for interaction and replacement)."""
+
+    def __init__(self, structure, group_payoff, nb_strategies: int, rule: str, beta: float, mu: float,
                  scheme: str = "edges", aggregation="sum", lp_scale: float = 1.0):
-        self.graph, self.k, self.rule = graph, nb_strategies, rule
-        self.configurations = list(itertools.product(range(nb_strategies), repeat=len(graph)))
+        structure = as_structure(structure)
+        self.structure, self.k, self.rule = structure, nb_strategies, rule
+        size_n = structure.population_size
+        self.configurations = list(itertools.product(range(nb_strategies), repeat=size_n))
         index = {c: m for m, c in enumerate(self.configurations)}
         size = len(self.configurations)
         self.transition = np.zeros((size, size))
         self.fitness = []
         for m, x in enumerate(self.configurations):
-            f = all_fitness(graph, x, group_payoff, nb_strategies, scheme, aggregation)
+            f = all_fitness(structure, x, group_payoff, nb_strategies, scheme, aggregation)
             self.fitness.append(f)
-            k_matrix = kernel(rule, graph, x, f, nb_strategies, beta, mu, lp_scale)
+            k_matrix = kernel(rule, structure, x, f, nb_strategies, beta, mu, lp_scale)
             if rule in SYNCHRONOUS:
                 per_node = []
-                for i in range(len(graph)):
+                for i in range(size_n):
                     row = k_matrix[i].copy()
                     row[x[i]] = 1.0 - row.sum()
                     per_node.append(row)
                 for y in self.configurations:
-                    self.transition[m, index[y]] = np.prod([per_node[i][y[i]] for i in range(len(graph))])
+                    self.transition[m, index[y]] = np.prod([per_node[i][y[i]] for i in range(size_n)])
             else:
                 for i, s in zip(*np.nonzero(k_matrix)):
                     y = list(x)
                     y[i] = s
                     self.transition[m, index[tuple(y)]] += k_matrix[i, s]
                 self.transition[m, m] = 1.0 - self.transition[m].sum() + self.transition[m, m]
-        self.gradients = np.array([gradient(rule, graph, x, self.fitness[m], nb_strategies, beta, mu, lp_scale)
+        self.gradients = np.array([gradient(rule, structure, x, self.fitness[m], nb_strategies, beta, mu, lp_scale)
                                    for m, x in enumerate(self.configurations)])
         self.count_vectors = np.array([counts(x, nb_strategies) for x in self.configurations])
 
     def stationary(self) -> np.ndarray:
-        """N 5.2: pi P = pi (unique for mu > 0)."""
+        """N 6.2: pi P = pi (unique for mu > 0)."""
         size = len(self.configurations)
         a = self.transition.T - np.eye(size)
         a[-1] = 1.0
@@ -258,11 +286,11 @@ class ExactChain:
         return np.linalg.solve(a, b)
 
     def strategy_distribution(self) -> np.ndarray:
-        """N 5.2: long-run mean frequency of each strategy."""
-        return self.stationary() @ self.count_vectors / len(self.graph)
+        """N 6.2: long-run mean frequency of each strategy."""
+        return self.stationary() @ self.count_vectors / self.structure.population_size
 
     def conditional_gradient(self) -> Dict[Tuple[int, ...], np.ndarray]:
-        """N 4.2: stationary average of the gradient over the configurations with each count vector."""
+        """N 5.2: stationary average of the gradient over the configurations with each count vector."""
         pi = self.stationary()
         out = {}
         for n_vec in {tuple(c) for c in self.count_vectors}:
@@ -271,8 +299,8 @@ class ExactChain:
         return out
 
     def fixation_probability(self, invader: int, resident: int) -> float:
-        """N 5.3 (mu = 0): probability that one invader, on a node chosen uniformly at random in a
-        population of residents, takes over."""
+        """N 6.3 (mu = 0): probability that, when one individual chosen uniformly among residents
+        switches to the invader's strategy, the invader takes over."""
         size = len(self.configurations)
         homogeneous = [m for m, x in enumerate(self.configurations) if len(set(x)) == 1]
         transient = [m for m in range(size) if m not in homogeneous]
@@ -282,8 +310,9 @@ class ExactChain:
         target = homogeneous.index(next(m for m in homogeneous if self.configurations[m][0] == invader))
         rows = {self.configurations[m]: t for t, m in enumerate(transient)}
         total = 0.0
-        for node in range(len(self.graph)):
-            start = [resident] * len(self.graph)
-            start[node] = invader
+        size_n = self.structure.population_size
+        for individual in range(size_n):
+            start = [resident] * size_n
+            start[individual] = invader
             total += absorption[rows[tuple(start)], target]
-        return total / len(self.graph)
+        return total / size_n
