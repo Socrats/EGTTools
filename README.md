@@ -31,6 +31,7 @@
 | src/egttools/games/pgg.py                                       |       51 |       10 |     80% |85-96, 102-109 |
 | src/egttools/helpers/vectorized.py                              |       19 |       10 |     47% |24-25, 56-57, 88-96 |
 | src/egttools/numerical/\_\_init\_\_.py                          |       15 |        2 |     87% |       5-6 |
+| src/egttools/numerical/\_networks.py                            |       48 |        0 |    100% |           |
 | src/egttools/numerical/estimators.py                            |      181 |       89 |     51% |66-70, 91-92, 112-113, 118, 122-123, 243, 246, 261-279, 290-304, 315-333, 347-365, 399, 421-422, 425, 439-457, 469-490, 502-542 |
 | src/egttools/numerical/indicators.py                            |       25 |        3 |     88% |     80-87 |
 | src/egttools/numerical/linear\_operator.py                      |       30 |        0 |    100% |           |
@@ -47,7 +48,7 @@
 | src/egttools/plotting/simplex3d.py                              |      346 |       23 |     93% |42-43, 57, 139, 193, 257, 579, 591, 597, 603, 607, 649, 751, 765, 771, 778, 782, 824, 841, 941, 952, 1190, 1202 |
 | src/egttools/plotting/simplified.py                             |      188 |       24 |     87% |57, 91-92, 98, 106, 112, 119, 127, 145, 151, 173, 191, 271, 274, 416, 419, 421, 427, 433, 486, 489, 491, 497, 500 |
 | src/egttools/utils.py                                           |      126 |       25 |     80% |65-66, 68-69, 77, 83, 141, 147, 214, 383-384, 423-429, 450-454, 458-462 |
-| **TOTAL**                                                       | **3329** | **1142** | **66%** |           |
+| **TOTAL**                                                       | **3377** | **1142** | **66%** |           |
 
 2 empty files skipped.
 
