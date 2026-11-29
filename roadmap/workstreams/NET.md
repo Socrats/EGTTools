@@ -18,7 +18,7 @@ Findings so far:
 
 | ID | Task | Status | Pri | Size | MS | Deps | Ref |
 |----|------|--------|-----|------|----|------|-----|
-| NET-01 | Theory pages `networks.md` and `moran.md` and an engine-neutral Python reference: fitness per interaction scheme, transition kernel per rule, exact chain over configurations (small N) | doing | P0 | M | 0.3 | DOC-12 | — |
+| NET-01 | Theory pages `networks.md` and `moran.md` and an engine-neutral Python reference: fitness per interaction scheme, transition kernel per rule, exact chain over configurations (small N) | review | P0 | M | 0.3 | DOC-12 | — |
 | NET-02 | k+1-group payoff for group games on networks | dropped | P0 | L | 0.3 | NET-01 | — |
 | NET-03 | Optional group-size-scaled threshold for heterogeneous networks | todo | P1 | S | 0.3 | NET-10 | — |
 | NET-04 | Replace string-keyed fitness cache with an integer/hash key | dropped | P1 | M | 0.3 | — | — |
@@ -65,3 +65,12 @@ Findings so far:
   `DECISIONS.md`.
 - **NET-08**: single-chain asynchronous updates map poorly to GPUs. A GPU only
   pays off when vectorising across replicates or with synchronous update rules.
+- **NET-01**: `docs/theory/networks.md`, `docs/theory/moran.md`, `tests/network_reference.py`
+  (schemes, aggregation, kernels for pc/bd/db/lp with mutation, `ExactChain`: stationary
+  distribution, strategy frequencies, conditional gradient, fixation with uniform placement) and
+  `tests/test_network_reference.py` (23 tests: PC on complete graphs lumps exactly to PC 4.1 and its
+  stationary distribution; BD and DB fixation on complete graphs equal their closed forms; the
+  isothermal theorem on cycle, complete and prism graphs, and the star differs; neutral 1/N).
+  Mutation semantics chosen: the updated node takes a uniformly chosen different strategy (BD: the
+  replaced node). Isolated nodes allowed (fitness 0; change only by mutation). Engine-specific tests
+  come with NET-10..13.
