@@ -2,6 +2,8 @@
 
 Newest first. One line per change: `YYYY-MM-DD · ID · what happened`.
 
+- 2026-12-21 · NET-11 · Merged (`bd63b31d`): update rules and schedules, with the review changes (dynamics configured from the evaluator; linear-proportional scale from summed payoffs and the games' payoff bounds); sampler tests use an exact binomial test per outcome. Tests and Wheels green.
+- 2026-12-21 · NET-10 · Merged (`1daf9c97`): group games, interaction schemes, aggregation operators, games per group, fitness evaluator.
 - 2026-12-21 · CI-18 · Merged (`58ef6770`): scikit-build pinned below 1.0; Tests (scikit-build 0.19.1, C++ 79/79, Python 911 passed) and Wheels green.
 - 2026-12-21 · CI-18 · Started: scikit-build pinned below 1.0 (1.0 broke the Tests workflow's C++ test step).
 - 2026-12-21 · CI-19 · Added (0.4): evaluate scikit-build 1.x / scikit-build-core.
