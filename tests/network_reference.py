@@ -15,7 +15,7 @@ included), the payoff of each action.
 """
 import itertools
 import math
-from typing import Callable, Dict, List, Sequence, Tuple
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -192,16 +192,65 @@ def _weights(fitness, beta):
     return np.exp(beta * (fitness - np.max(fitness)))
 
 
+def group_sizes(structure, scheme: str) -> List[int]:
+    """The sizes of the groups that form on the interaction graph (N 2.2)."""
+    graph = as_structure(structure).interaction
+    if scheme == "edges":
+        return [2] if any(graph) else []
+    return sorted({len(neighbours) + 1 for neighbours in graph})
+
+
+def payoff_range(group_payoff, nb_actions: int, sizes: Sequence[int]) -> Tuple[float, float]:
+    """Smallest and largest payoff of an action present, over every composition of groups of the
+    given sizes (brute force)."""
+    low, high = math.inf, -math.inf
+    for n in sizes:
+        for rest in itertools.product(range(n + 1), repeat=nb_actions - 1):
+            if sum(rest) > n:
+                continue
+            counts = np.array((n - sum(rest),) + rest)
+            payoffs = group_payoff(counts)
+            for a in range(nb_actions):
+                if counts[a] > 0:
+                    low, high = min(low, payoffs[a]), max(high, payoffs[a])
+    return low, high
+
+
+def lp_parameters(structure, group_payoff, nb_actions: int, scheme: str, aggregation,
+                  lp_scale: Optional[float] = None) -> Tuple[np.ndarray, float]:
+    """N 4.3: the number n_i of payoffs summed into each individual's fitness (its number of groups
+    under 'sum', 1 otherwise) and the payoff scale D: ``lp_scale`` if given, otherwise the game's
+    payoff range over the group sizes that occur, with 0 included for sums (and for individuals in
+    no group). A custom aggregation needs ``lp_scale``."""
+    structure = as_structure(structure)
+    graph = structure.interaction
+    if aggregation == "sum":
+        counts = np.array([float(len(groups_of_node(graph, i, scheme))) for i in range(len(graph))])
+    else:
+        counts = np.ones(len(graph))
+    if lp_scale is not None:
+        return counts, float(lp_scale)
+    if not isinstance(aggregation, str):
+        raise ValueError("a custom aggregation needs an explicit lp_scale")
+    low, high = payoff_range(group_payoff, nb_actions, group_sizes(structure, scheme))
+    if aggregation == "sum" or not all(groups_of_node(graph, i, scheme) for i in range(len(graph))) or low > high:
+        low, high = min(low, 0.0), max(high, 0.0)
+    return counts, (high - low) if high > low else 1.0
+
+
 INDIVIDUAL_RULES = {"pc", "lp", "db"}   # N 4.1: each individual's own update distribution
 EVENT_RULES = {"bd"}                    # M 2.1: one reproduction event at a time (asynchronous only)
 
 
 def individual_rule(rule: str, structure, x: Configuration, fitness: np.ndarray, nb_strategies: int,
-                    beta: float, mu: float, lp_scale: float = 1.0) -> np.ndarray:
+                    beta: float, mu: float, lp: Optional[Tuple[np.ndarray, float]] = None) -> np.ndarray:
     """N 4.1 - N 4.3, M 2.2, N 4.5: R[i, s] = probability that individual i, when it updates, adopts
     s != x_i. Role models and parents come from the replacement graph; with probability mu the
-    individual instead takes a uniformly chosen different strategy. R[i, x_i] is left 0 (staying)."""
+    individual instead takes a uniformly chosen different strategy. R[i, x_i] is left 0 (staying).
+    ``lp`` = (n, D) from ``lp_parameters``, needed by the linear-proportional rule."""
     graph = as_structure(structure).replacement
+    if rule == "lp" and lp is None:
+        raise ValueError("the linear-proportional rule needs lp = lp_parameters(...)")
     n, k = len(graph), nb_strategies
     out = np.zeros((n, k))
     w = _weights(fitness, beta) if rule == "db" else None
@@ -214,7 +263,7 @@ def individual_rule(rule: str, structure, x: Configuration, fitness: np.ndarray,
             elif rule == "lp":
                 for j in graph[i]:
                     if x[j] != x[i] and fitness[j] > fitness[i]:
-                        scale = max(len(graph[i]), len(graph[j])) * lp_scale
+                        scale = max(lp[0][i], lp[0][j]) * lp[1]
                         out[i, x[j]] += (1 - mu) / len(graph[i]) * min(1.0, (fitness[j] - fitness[i]) / scale)
             elif rule == "db":
                 local = sum(w[j] for j in graph[i])
@@ -259,7 +308,7 @@ def update_rate(schedule) -> float:
 
 
 def kernel(rule: str, structure, x: Configuration, fitness: np.ndarray, nb_strategies: int,
-           beta: float, mu: float, lp_scale: float = 1.0, schedule="asynchronous") -> np.ndarray:
+           beta: float, mu: float, lp=None, schedule="asynchronous") -> np.ndarray:
     """K[i, s] for one update. Asynchronous: the probability that the single change of an elementary
     step is individual i switching to s (individual chosen uniformly: R[i, s] / N; BD: its event
     kernel). Otherwise: individual i's own switching probability, alpha R[i, s], independent across
@@ -268,7 +317,7 @@ def kernel(rule: str, structure, x: Configuration, fitness: np.ndarray, nb_strat
         if schedule != "asynchronous":
             raise ValueError(f"{rule!r} is a reproduction event and is only defined asynchronously")
         return birth_death_kernel(structure, x, fitness, nb_strategies, beta, mu)
-    r = individual_rule(rule, structure, x, fitness, nb_strategies, beta, mu, lp_scale)
+    r = individual_rule(rule, structure, x, fitness, nb_strategies, beta, mu, lp)
     if schedule == "asynchronous":
         return r / len(x)
     return update_rate(schedule) * r
@@ -278,11 +327,11 @@ def counts(x: Configuration, nb_strategies: int) -> np.ndarray:
     return np.bincount(np.asarray(x), minlength=nb_strategies)
 
 
-def gradient(rule, structure, x, fitness, nb_strategies, beta, mu, lp_scale=1.0,
+def gradient(rule, structure, x, fitness, nb_strategies, beta, mu, lp=None,
              schedule="asynchronous") -> np.ndarray:
     """N 5.1: expected change of the strategy counts in one update (an elementary step when
     asynchronous, one update of the population otherwise)."""
-    k_matrix = kernel(rule, structure, x, fitness, nb_strategies, beta, mu, lp_scale, schedule)
+    k_matrix = kernel(rule, structure, x, fitness, nb_strategies, beta, mu, lp, schedule)
     g = np.zeros(nb_strategies)
     for i in range(len(x)):
         for s in range(nb_strategies):
@@ -299,11 +348,15 @@ def gradient(rule, structure, x, fitness, nb_strategies, beta, mu, lp_scale=1.0,
 class ExactChain:
     """N 6.1: the Markov chain over the k^N configurations, built from the kernel.
 
-    ``structure`` is a ``Structure`` or a single graph (used for interaction and replacement)."""
+    ``structure`` is a ``Structure`` or a single graph (used for interaction and replacement).
+    ``lp_scale``: D of the linear-proportional rule; default the game's payoff range (N 4.3)."""
 
     def __init__(self, structure, group_payoff, nb_strategies: int, rule: str, beta: float, mu: float,
-                 scheme: str = "edges", aggregation="sum", lp_scale: float = 1.0, schedule="asynchronous"):
+                 scheme: str = "edges", aggregation="sum", lp_scale: Optional[float] = None,
+                 schedule="asynchronous"):
         structure = as_structure(structure)
+        lp = lp_parameters(structure, group_payoff, nb_strategies, scheme, aggregation, lp_scale) if rule == "lp" else None
+        self.lp = lp
         self.structure, self.k, self.rule = structure, nb_strategies, rule
         size_n = structure.population_size
         self.configurations = list(itertools.product(range(nb_strategies), repeat=size_n))
@@ -314,7 +367,7 @@ class ExactChain:
         for m, x in enumerate(self.configurations):
             f = all_fitness(structure, x, group_payoff, nb_strategies, scheme, aggregation)
             self.fitness.append(f)
-            k_matrix = kernel(rule, structure, x, f, nb_strategies, beta, mu, lp_scale, schedule)
+            k_matrix = kernel(rule, structure, x, f, nb_strategies, beta, mu, lp, schedule)
             if schedule != "asynchronous":
                 per_node = []
                 for i in range(size_n):
@@ -329,7 +382,7 @@ class ExactChain:
                     y[i] = s
                     self.transition[m, index[tuple(y)]] += k_matrix[i, s]
                 self.transition[m, m] = 1.0 - self.transition[m].sum() + self.transition[m, m]
-        self.gradients = np.array([gradient(rule, structure, x, self.fitness[m], nb_strategies, beta, mu, lp_scale,
+        self.gradients = np.array([gradient(rule, structure, x, self.fitness[m], nb_strategies, beta, mu, lp,
                                             schedule)
                                    for m, x in enumerate(self.configurations)])
         self.count_vectors = np.array([counts(x, nb_strategies) for x in self.configurations])

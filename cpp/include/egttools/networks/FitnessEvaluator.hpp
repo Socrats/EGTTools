@@ -109,6 +109,8 @@ namespace egttools::networks {
                          std::vector<int64_t> group_games = {},
                          bool memoize = false);
 
+        [[nodiscard]] const std::shared_ptr<const Structure> &structure() const { return structure_; }
+        [[nodiscard]] const std::vector<std::shared_ptr<const GroupGame>> &games() const { return games_; }
         [[nodiscard]] InteractionScheme scheme() const { return scheme_; }
         [[nodiscard]] AggregationKind aggregation_kind() const { return aggregation_.kind; }
         [[nodiscard]] int64_t population_size() const { return n_; }

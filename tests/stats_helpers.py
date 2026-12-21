@@ -7,6 +7,9 @@ Comparing an estimate with an exact value
     ``standard_error_iid``           independent draws (e.g. fixation runs, absorption runs).
     ``standard_error_batch_means``   correlated Markov-chain output; flags batches that are too short.
     ``assert_within_k_se``           |estimate - exact| < k * SE, per component, with z-scores in the message.
+    ``assert_counts_match``          counts of independent categorical draws vs exact probabilities: an
+                                     exact binomial test per category at the false-alarm level of k SE,
+                                     valid for rare categories (expected count << 1) where z-scores are not.
     ``assert_detects``               power check: a deliberately wrong variant must fall outside k * SE.
 
 Choosing how long to run
@@ -113,6 +116,37 @@ def assert_within_k_se(estimate, exact, se, k=DEFAULT_K, label="estimate"):
             f"[{i}] estimate={estimate.ravel()[i]:.6g}, exact={exact.ravel()[i]:.6g}, "
             f"se={se.ravel()[i]:.3g}, z={z.ravel()[i]:+.2f}" for i in worst)
         raise AssertionError(f"{label}: {bad.size} of {z.size} component(s) outside {k} standard errors: {details}")
+
+
+def assert_counts_match(counts, probabilities, nb_samples, k=DEFAULT_K, label="counts"):
+    """Assert that the count of each category in ``nb_samples`` independent draws is consistent with
+    its exact probability: an exact two-sided binomial test per category, each tail at the level of
+    one tail of the normal test at k standard errors (2 * Phi(-k) in total, about 6e-5 for k = 4).
+
+    For large expected counts this agrees with ``assert_within_k_se``; for small ones (where a
+    single occurrence of a category with probability p << 1 / nb_samples gives a huge z-score) it
+    stays at the stated false-alarm level. A category with probability 0 must never occur.
+    """
+    from scipy import stats  # only for these tests
+
+    counts = np.asarray(counts, dtype=float).ravel()
+    probabilities = np.asarray(probabilities, dtype=float).ravel()
+    if counts.shape != probabilities.shape:
+        raise ValueError("counts and probabilities must have the same length")
+    if np.any(probabilities < 0) or np.any(probabilities > 1):
+        raise ValueError("probabilities must be in [0, 1]")
+    level = stats.norm.sf(k)
+    lower = stats.binom.cdf(counts, nb_samples, probabilities)  # P(X <= count)
+    upper = stats.binom.sf(counts - 1, nb_samples, probabilities)  # P(X >= count)
+    tail = np.minimum(lower, upper)
+    bad = np.flatnonzero(tail < level)
+    if bad.size:
+        worst = bad[np.argsort(tail[bad])][:5]
+        details = "; ".join(
+            f"[{i}] count={int(counts[i])}, expected={probabilities[i] * nb_samples:.4g}, tail={tail[i]:.3g}"
+            for i in worst)
+        raise AssertionError(f"{label}: {bad.size} of {counts.size} categories outside the exact binomial "
+                             f"interval at the level of {k} standard errors ({level:.2g} per tail): {details}")
 
 
 def assert_detects(wrong_estimate, exact, se, k=DEFAULT_K, label="wrong variant"):

@@ -83,9 +83,13 @@ r_i(s) = (1 - \mu)\,\frac{1}{d_i} \sum_{j \in \mathcal N(i),\, x_j = s} \phi(f_i
 $$
 
 **Definition 4.3 (Linear-proportional imitation).** Individual $i$ picks $j \in \mathcal N(i)$
-uniformly and, if $f_j > f_i$, adopts $x_j$ with probability $(f_j - f_i)/(\max(d_i, d_j)\, D)$,
-where $D$ is a payoff scale (the largest payoff difference of the game) (Santos, Pacheco & Lenaerts
-2006).
+uniformly and, if $f_j > f_i$, adopts $x_j$ with probability $(f_j - f_i)/(\max(n_i, n_j)\, D)$.
+Here $n_i$ is the number of payoffs summed into $f_i$ (its number of groups on the interaction graph
+when payoffs are summed, 1 for the other aggregations), and $D$ is the payoff range of the game: the
+largest minus the smallest payoff over the group compositions that can occur, with 0 included when
+payoffs are summed or some individual is in no group (its fitness is 0). With pairwise games on
+edges, summed payoffs and one graph, $n_i = d_i$ and this is the rule of Santos, Pacheco & Lenaerts
+(2006). A custom aggregation needs an explicit $D$.
 
 Death-birth (M 2.2) is also an individual rule: the individual that updates is the one that dies.
 Birth-death (M 2.1) is not: one event couples the individual that reproduces and the one it

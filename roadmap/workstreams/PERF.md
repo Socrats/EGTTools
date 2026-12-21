@@ -15,7 +15,7 @@ reproducible.
 | PERF-05 | Efficiency audit of the library, focused on `PairwiseComparison` and `PairwiseComparisonNumerical`; file one task per fix | todo | P1 | L | 0.3 | TEST-06, TEST-11 | — |
 | PERF-06 | Implement the PERF-04 test plan: thread-count invariance tests and a ThreadSanitizer CI job | todo | P1 | M | 0.3 | PERF-04, MEM-01 | — |
 | PERF-07 | Combinatorics and special functions with tiered precision: fast precomputed tables with checks, higher precision only when needed or requested, documented error bounds, thread safety | todo | P1 | L | 0.3 | — | — |
-| PERF-08 | Evaluate fixed-point (scaled integer) arithmetic for selected operations: exact, order-independent sums and a known error per operation | todo | P2 | M | later | PERF-04, TEST-12 | — |
+| PERF-08 | Reproducible, exact-error reductions: evaluate fixed-point (scaled integer) arithmetic against binned summation (ReproBLAS) on one kernel each (candidates: transition-row accumulation, MC accumulators, the network birth-death sum tree, integer RNG thresholds) | todo | P2 | M | later | PERF-04, TEST-12 | — |
 
 ## Notes
 
@@ -94,3 +94,11 @@ reproducible.
   compare results exactly or within k·SE as PERF-04 specifies. TSan with OpenMP needs
   an OpenMP runtime built with TSan support (or the Archer tool) to avoid false
   positives; add `thread` to `EGTTOOLS_SANITIZE` (MEM-01).
+- **PERF-08** (widened 2026-12-21): fixed point gives order-independent sums, rows summing to 1
+  exactly and a known error per operation; it cannot hold quantities spanning many orders of
+  magnitude (fixation probabilities, stationary distributions, exp(beta f) weights), which stay in
+  log space or floating point. Binned summation is the established alternative for reproducible
+  floating-point sums and is compared on the same kernel. Network candidate: the birth-death sum
+  tree (exact, order-independent sums; weights below the resolution become 0, as they already
+  vanish in the double sums). Trigger to move into 0.3: PERF-04 deciding that results must not
+  depend on the thread count.

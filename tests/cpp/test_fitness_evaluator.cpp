@@ -1,8 +1,11 @@
 // Fitness evaluator (networks/FitnessEvaluator.hpp). The Python tests compare it with the reference
 // transcription; these check, under the sanitizers, that incremental updates of actions and game
 // assignments give exactly what a newly built evaluator gives, for every scheme and aggregation.
+#include <cmath>
+#include <limits>
 #include <memory>
 #include <random>
+#include <stdexcept>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -107,4 +110,74 @@ TEST_CASE("fitness evaluator validates its input", "[networks][fitness][validati
     CHECK_THROWS_AS(evaluator.fitness(5), std::out_of_range);
     CHECK_THROWS_AS(evaluator.set_action(0, -1), std::out_of_range);
     CHECK_THROWS_AS(evaluator.set_group_game(0, 0), std::invalid_argument);
+}
+
+TEST_CASE("closed-form payoff bounds equal the enumeration of every composition", "[networks][games][bounds]") {
+    // The closed forms evaluate the extreme compositions through the same arithmetic as
+    // group_payoffs, so they must equal the default enumeration exactly (GroupGame::payoff_bounds
+    // called on the same object).
+    bool equal = true;
+    for (const double r: {0.0, 0.7, 1.5, 3.0, 4.9})
+        for (const double c: {0.0, 0.3, 1.0}) {
+            const PublicGoodsGame game(r, c);
+            for (int64_t n = 1; n <= 40; ++n) {
+                const auto closed = game.payoff_bounds(n), enumerated = game.GroupGame::payoff_bounds(n);
+                equal = equal && closed.min == enumerated.min && closed.max == enumerated.max;
+            }
+        }
+    for (const double endowment: {1.0, 0.7})
+        for (const double cost: {0.0, 0.1, 0.35})
+            for (const double risk: {0.0, 0.3, 0.9, 1.0})
+                for (const int64_t m: {0, 1, 2, 3, 5, 10}) {
+                    const CollectiveRiskGame game(endowment, cost, risk, m);
+                    for (int64_t n = 1; n <= 15; ++n) {
+                        const auto closed = game.payoff_bounds(n), enumerated = game.GroupGame::payoff_bounds(n);
+                        equal = equal && closed.min == enumerated.min && closed.max == enumerated.max;
+                    }
+                }
+    // Matrices with small integer and half-integer entries: every mean is computed exactly.
+    std::mt19937_64 rng(3610063510ULL);
+    for (int64_t k = 1; k <= 4; ++k)
+        for (int trial = 0; trial < 5; ++trial) {
+            egttools::Matrix2D a(k, k);
+            for (int64_t p = 0; p < k; ++p)
+                for (int64_t q = 0; q < k; ++q) a(p, q) = 0.5 * static_cast<double>(std::uniform_int_distribution<int>(-8, 8)(rng));
+            const MatrixGame game(a);
+            for (int64_t n = 1; n <= 9; ++n) {
+                const auto closed = game.payoff_bounds(n), enumerated = game.GroupGame::payoff_bounds(n);
+                equal = equal && closed.min == enumerated.min && closed.max == enumerated.max;
+            }
+        }
+    CHECK(equal);
+}
+
+TEST_CASE("matrix game bounds hold for real-valued payoffs", "[networks][games][bounds]") {
+    // With arbitrary reals a mixed composition's computed mean can round past the pure extreme by a
+    // few units in the last place; the closed form stays within that of the enumeration.
+    std::mt19937_64 rng(3610063510ULL);
+    std::uniform_real_distribution<double> uniform(-3.0, 3.0);
+    bool close = true;
+    for (int64_t k = 2; k <= 4; ++k)
+        for (int trial = 0; trial < 20; ++trial) {
+            egttools::Matrix2D a(k, k);
+            for (int64_t p = 0; p < k; ++p)
+                for (int64_t q = 0; q < k; ++q) a(p, q) = uniform(rng);
+            const MatrixGame game(a);
+            const double tolerance = 8 * std::numeric_limits<double>::epsilon() * a.cwiseAbs().maxCoeff();
+            for (int64_t n = 2; n <= 9; ++n) {
+                const auto closed = game.payoff_bounds(n), enumerated = game.GroupGame::payoff_bounds(n);
+                close = close && std::abs(closed.min - enumerated.min) <= tolerance &&
+                        std::abs(closed.max - enumerated.max) <= tolerance;
+            }
+        }
+    CHECK(close);
+}
+
+TEST_CASE("payoff bounds validate their input", "[networks][games][bounds][validation]") {
+    const MatrixGame game(egttools::Matrix2D::Identity(10, 10));
+    CHECK_THROWS_AS(game.payoff_bounds(0), std::invalid_argument);
+    CHECK_THROWS_AS(game.GroupGame::payoff_bounds(0), std::invalid_argument);
+    // C(59, 9) compositions of 50 members into 10 actions: too many to enumerate.
+    CHECK_THROWS_AS(game.GroupGame::payoff_bounds(50), std::domain_error);
+    CHECK(game.payoff_bounds(50).max == 1.0);
 }

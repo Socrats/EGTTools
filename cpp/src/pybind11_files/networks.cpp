@@ -24,6 +24,7 @@
 #include <pybind11/eigen.h>
 #include <pybind11/functional.h>
 
+#include <egttools/networks/Dynamics.hpp>
 #include <egttools/networks/FitnessEvaluator.hpp>
 #include <egttools/networks/Graph.hpp>
 #include <egttools/networks/GroupGame.hpp>
@@ -37,13 +38,19 @@ namespace py = pybind11;
 using egttools::networks::Aggregation;
 using egttools::networks::AggregationKind;
 using egttools::networks::CollectiveRiskGame;
+using egttools::networks::ChainState;
 using egttools::networks::CSRGraph;
+using egttools::networks::Dynamics;
 using egttools::networks::FitnessEvaluator;
 using egttools::networks::GroupGame;
 using egttools::networks::InteractionScheme;
 using egttools::networks::MatrixGame;
 using egttools::networks::Node;
+using egttools::networks::PayoffBounds;
 using egttools::networks::PublicGoodsGame;
+using egttools::networks::RuleParameters;
+using egttools::networks::Schedule;
+using egttools::networks::UpdateRule;
 using egttools::networks::Structure;
 
 namespace {
@@ -83,6 +90,17 @@ namespace {
             if (result.size() != k)
                 throw std::invalid_argument("group_payoffs must return one payoff per action (" + std::to_string(k) + ")");
             std::copy(result.data(), result.data() + k, out);
+        }
+        [[nodiscard]] PayoffBounds payoff_bounds(const int64_t group_size) const override {
+            {
+                py::gil_scoped_acquire gil;
+                const py::function override = py::get_override(static_cast<const GroupGame *>(this), "payoff_bounds");
+                if (override) {
+                    const auto bounds = override(group_size).cast<std::pair<double, double>>();
+                    return {bounds.first, bounds.second};
+                }
+            }
+            return GroupGame::payoff_bounds(group_size);// enumerates through group_payoffs
         }
         [[nodiscard]] std::vector<std::string> strategy_names() const override {
             PYBIND11_OVERRIDE(std::vector<std::string>, GroupGame, strategy_names, );
@@ -127,6 +145,111 @@ namespace {
             return function(array).cast<double>();
         });
     }
+
+    UpdateRule parse_rule(const std::string &name) {
+        if (name == "pc") return UpdateRule::PairwiseComparison;
+        if (name == "lp") return UpdateRule::LinearProportional;
+        if (name == "db") return UpdateRule::DeathBirth;
+        if (name == "bd") return UpdateRule::BirthDeath;
+        throw std::invalid_argument("unknown update rule '" + name + "'; use pc, lp, db or bd");
+    }
+
+    Schedule parse_schedule(const py::object &value) {
+        if (py::isinstance<py::str>(value)) {
+            const auto name = value.cast<std::string>();
+            if (name == "asynchronous") return Schedule::asynchronous();
+            if (name == "synchronous") return Schedule::synchronous();
+            throw std::invalid_argument("unknown schedule '" + name + "'; use asynchronous, synchronous or a rate");
+        }
+        return Schedule::partial(value.cast<double>());
+    }
+
+    // Private test harness for the update rules (NET-11): a structure, its fitness evaluator, a rule
+    // under a schedule, and one chain. The public driver comes with NET-13.
+    class NetworkDynamics {
+    public:
+        NetworkDynamics(std::shared_ptr<Structure> structure, const py::object &games, std::vector<int64_t> strategies,
+                        const std::string &rule, const double beta, const double mu, const py::object &schedule,
+                        const std::optional<double> lp_scale, const py::object &scheme, const py::object &aggregation,
+                        std::vector<int64_t> group_games, const uint64_t seed)
+            : rng_(seed) {
+            std::vector<std::shared_ptr<const GroupGame>> list;
+            if (py::isinstance<GroupGame>(games)) list.push_back(games.cast<std::shared_ptr<GroupGame>>());
+            else
+                for (const auto &game: games) list.push_back(game.cast<std::shared_ptr<GroupGame>>());
+            bool python_game = false;
+            for (const auto &game: list) python_game = python_game || !game->thread_safe();
+            const auto nb_strategies = list.front()->nb_strategies();
+            evaluator_ = std::make_unique<FitnessEvaluator>(structure, list, strategies, parse_scheme(scheme),
+                                                            parse_aggregation(aggregation), std::move(group_games),
+                                                            python_game);
+            dynamics_ = std::make_unique<Dynamics>(*evaluator_, parse_rule(rule), parse_schedule(schedule),
+                                                   RuleParameters{beta, mu, lp_scale}, nb_strategies);
+            state_.strategies = std::move(strategies);
+        }
+
+        [[nodiscard]] py::array_t<int64_t> strategies() const { return to_array(state_.strategies); }
+        [[nodiscard]] double lp_scale() const { return dynamics_->lp_scale(); }
+        [[nodiscard]] std::vector<double> lp_counts() const { return dynamics_->lp_counts(); }
+
+        void set_strategies(const std::vector<int64_t> &x) {
+            if (x.size() != state_.strategies.size())
+                throw std::invalid_argument("strategies must have one entry per individual");
+            for (size_t i = 0; i < x.size(); ++i) evaluator_->set_action(static_cast<Node>(i), x[i]);
+            state_.strategies = x;
+            Dynamics::reset(state_);
+        }
+
+        py::array_t<double> kernel() {
+            std::vector<double> out;
+            evaluator_->dispatch([&](auto fit) { dynamics_->kernel(fit, state_.strategies, out); });
+            py::array_t<double> result({dynamics_->population_size(), dynamics_->nb_strategies()});
+            std::copy(out.begin(), out.end(), result.mutable_data());
+            return result;
+        }
+
+        egttools::Vector gradient() {
+            return evaluator_->dispatch([&](auto fit) { return dynamics_->gradient(fit, state_.strategies); });
+        }
+
+        void update(const int64_t nb_updates) {
+            evaluator_->dispatch([&](auto fit) {
+                for (int64_t u = 0; u < nb_updates; ++u) dynamics_->update(fit, state_, rng_);
+            });
+        }
+
+        // Counts of the configuration reached by one update from the current one, over nb_samples
+        // repetitions (configurations indexed in base k, individual 0 most significant).
+        py::array_t<int64_t> sample_transitions(const int64_t nb_samples) {
+            const auto n = dynamics_->population_size(), k = dynamics_->nb_strategies();
+            double size = 1.0;
+            for (int64_t i = 0; i < n; ++i) size *= static_cast<double>(k);
+            if (size > 1e7) throw std::invalid_argument("too many configurations to count (k^N > 1e7)");
+            std::vector<int64_t> counts(static_cast<size_t>(size), 0);
+            const auto start = state_.strategies;
+            evaluator_->dispatch([&](auto fit) {
+                for (int64_t m = 0; m < nb_samples; ++m) {
+                    dynamics_->update(fit, state_, rng_);
+                    int64_t index = 0;
+                    for (const auto s: state_.strategies) index = index * k + s;
+                    ++counts[static_cast<size_t>(index)];
+                    for (Node i = 0; i < n; ++i)
+                        if (state_.strategies[i] != start[i]) {
+                            state_.strategies[i] = start[i];
+                            fit.set_action(i, start[i]);
+                        }
+                    Dynamics::reset(state_);
+                }
+            });
+            return to_array(counts);
+        }
+
+    private:
+        std::unique_ptr<FitnessEvaluator> evaluator_;
+        std::unique_ptr<Dynamics> dynamics_;
+        ChainState state_;
+        std::mt19937_64 rng_;
+    };
 }// namespace
 
 void init_networks(py::module_ &m) {
@@ -268,7 +391,19 @@ A Python game runs single-threaded.
                         self.group_payoffs(counts.data(), group_size, out.data());
                         return out;
                     },
-                    py::arg("counts"), py::arg("group_size"), "Payoff of each action in a group with these counts.");
+                    py::arg("counts"), py::arg("group_size"), "Payoff of each action in a group with these counts.")
+            .def(
+                    "payoff_bounds",
+                    [](const GroupGame &self, const int64_t group_size) {
+                        const auto bounds = self.payoff_bounds(group_size);
+                        return std::make_pair(bounds.min, bounds.max);
+                    },
+                    py::arg("group_size"), R"pbdoc(
+``(min, max)``: the smallest and largest payoff any action present can receive in a group of
+``group_size`` members. Used for the default scale of the linear-proportional rule. The default
+enumerates every composition of the group through ``group_payoffs`` (a ``ValueError`` when there
+are too many); override it with a closed form for large groups with many actions.
+)pbdoc");
 
     py::classh<MatrixGame, GroupGame>(m, "MatrixGame", R"pbdoc(
 Pairwise game with payoff matrix ``A`` (``A[a, b]``: payoff of ``a`` against ``b``). On an edge, ``a``
@@ -356,4 +491,25 @@ IndexError
             .def("group_game", &FitnessEvaluator::group_game, py::arg("group"))
             .def("set_group_game", &FitnessEvaluator::set_group_game, py::arg("group"), py::arg("game"))
             .def("refresh_game", &FitnessEvaluator::refresh_game, py::arg("game"));
+
+    py::class_<NetworkDynamics>(m, "NetworkDynamics", R"pbdoc(
+Private test harness for the update rules (N 4): a structure, its fitness evaluator, an update rule
+under a schedule, and one chain of strategies.
+)pbdoc")
+            .def(py::init<std::shared_ptr<Structure>, const py::object &, std::vector<int64_t>, const std::string &,
+                          double, double, const py::object &, std::optional<double>, const py::object &, const py::object &,
+                          std::vector<int64_t>, uint64_t>(),
+                 py::arg("structure"), py::arg("games"), py::arg("strategies"), py::arg("rule") = "pc",
+                 py::arg("beta") = 1.0, py::arg("mu") = 0.0, py::arg("schedule") = "asynchronous",
+                 py::arg("lp_scale") = py::none(), py::arg("scheme") = py::none(), py::arg("aggregation") = py::none(),
+                 py::arg("group_games") = std::vector<int64_t>{}, py::arg("seed") = 0)
+            .def_property_readonly("strategies", &NetworkDynamics::strategies)
+            .def_property_readonly("lp_scale", &NetworkDynamics::lp_scale, "The linear-proportional scale D in use.")
+            .def_property_readonly("lp_counts", &NetworkDynamics::lp_counts,
+                                   "Number of payoffs summed into each individual's fitness (linear-proportional).")
+            .def("set_strategies", &NetworkDynamics::set_strategies, py::arg("strategies"))
+            .def("kernel", &NetworkDynamics::kernel, "K[i, s]: probability that individual i switches to s in one update.")
+            .def("gradient", &NetworkDynamics::gradient, "Expected change of the strategy counts in one update (N 5.1).")
+            .def("update", &NetworkDynamics::update, py::arg("nb_updates") = 1)
+            .def("sample_transitions", &NetworkDynamics::sample_transitions, py::arg("nb_samples"));
 }

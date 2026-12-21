@@ -10,6 +10,7 @@ import pytest
 from scipy.signal import lfilter
 
 from stats_helpers import (
+    assert_counts_match,
     assert_detects,
     assert_within_k_se,
     integrated_autocorrelation_time,
@@ -60,6 +61,33 @@ def test_assert_within_k_se_reports_z_scores():
         assert_within_k_se([1.0, 2.5], [1.0, 2.0], [0.1, 0.1])
     with pytest.raises(AssertionError):
         assert_within_k_se(1.0, 1.1, 0.0)  # zero SE requires equality
+
+
+def test_assert_counts_match_handles_rare_categories():
+    """A category with expected count 0.03 seen once is plausible (probability ~3%); the normal
+    approximation would give z ~ 5.6 for it."""
+    n = 100_000
+    p = np.array([0.5, 0.5 - 3e-7, 3e-7])
+    assert_counts_match([50_000, 49_999, 1], p, n)
+    with pytest.raises(AssertionError, match="outside the exact binomial"):
+        assert_counts_match([50_000, 49_995, 5], p, n)  # five occurrences: about 1e-9
+    with pytest.raises(AssertionError, match=r"\[1\] count=48000"):
+        assert_counts_match([52_000, 48_000, 0], p, n)  # a 12.6 sigma deviation
+    with pytest.raises(AssertionError):
+        assert_counts_match([50_000, 49_999, 1], [0.5, 0.5, 0.0], n)  # probability 0 occurred
+
+
+def test_assert_counts_match_false_alarm_rate(rng):
+    """Correct multinomial draws, with many rare categories, almost never fail."""
+    p = np.array([0.6, 0.3, 0.09, 0.009, 9e-4, 9e-5, 9e-6, 9e-7, 9e-8])
+    p = np.append(p, 1.0 - p.sum())
+    failures = 0
+    for _ in range(2000):
+        try:
+            assert_counts_match(rng.multinomial(100_000, p), p, 100_000)
+        except AssertionError:
+            failures += 1
+    assert failures <= 3  # expected about 2000 * 10 * 6e-5 = 1.3 at most
 
 
 def test_assert_detects():

@@ -6,7 +6,7 @@ import collections.abc
 import numpy
 import numpy.typing
 import typing
-__all__ = ['CollectiveRiskGame', 'FitnessEvaluator', 'Graph', 'GroupGame', 'InteractionScheme', 'MatrixGame', 'PublicGoodsGame', 'Structure']
+__all__ = ['CollectiveRiskGame', 'FitnessEvaluator', 'Graph', 'GroupGame', 'InteractionScheme', 'MatrixGame', 'NetworkDynamics', 'PublicGoodsGame', 'Structure']
 class CollectiveRiskGame(GroupGame):
     """
     
@@ -198,6 +198,13 @@ class GroupGame:
         ...
     def nb_strategies(self) -> int:
         ...
+    def payoff_bounds(self, group_size: typing.SupportsInt | typing.SupportsIndex) -> tuple[float, float]:
+        """
+        ``(min, max)``: the smallest and largest payoff any action present can receive in a group of
+        ``group_size`` members. Used for the default scale of the linear-proportional rule. The default
+        enumerates every composition of the group through ``group_payoffs`` (a ``ValueError`` when there
+        are too many); override it with a closed form for large groups with many actions.
+        """
     def strategy_names(self) -> list[str]:
         ...
     def type(self) -> str:
@@ -269,6 +276,44 @@ class MatrixGame(GroupGame):
         ...
     @property
     def payoffs(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, n]"]:
+        ...
+class NetworkDynamics:
+    """
+    
+    Private test harness for the update rules (N 4): a structure, its fitness evaluator, an update rule
+    under a schedule, and one chain of strategies.
+    """
+    @staticmethod
+    def _pybind11_conduit_v1_(*args, **kwargs):
+        ...
+    def __init__(self, structure: Structure, games: typing.Any, strategies: collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex], rule: str = 'pc', beta: typing.SupportsFloat | typing.SupportsIndex = 1.0, mu: typing.SupportsFloat | typing.SupportsIndex = 0.0, schedule: typing.Any = 'asynchronous', lp_scale: typing.SupportsFloat | typing.SupportsIndex | None = None, scheme: typing.Any = None, aggregation: typing.Any = None, group_games: collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex] = [], seed: typing.SupportsInt | typing.SupportsIndex = 0) -> None:
+        ...
+    def gradient(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, 1]"]:
+        """
+        Expected change of the strategy counts in one update (N 5.1).
+        """
+    def kernel(self) -> numpy.typing.NDArray[numpy.float64]:
+        """
+        K[i, s]: probability that individual i switches to s in one update.
+        """
+    def sample_transitions(self, nb_samples: typing.SupportsInt | typing.SupportsIndex) -> numpy.typing.NDArray[numpy.int64]:
+        ...
+    def set_strategies(self, strategies: collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex]) -> None:
+        ...
+    def update(self, nb_updates: typing.SupportsInt | typing.SupportsIndex = 1) -> None:
+        ...
+    @property
+    def lp_counts(self) -> list[float]:
+        """
+        Number of payoffs summed into each individual's fitness (linear-proportional).
+        """
+    @property
+    def lp_scale(self) -> float:
+        """
+        The linear-proportional scale D in use.
+        """
+    @property
+    def strategies(self) -> numpy.typing.NDArray[numpy.int64]:
         ...
 class PublicGoodsGame(GroupGame):
     """
