@@ -25,7 +25,7 @@ structural work.
 | CI-15 | Make Boost unconditional: remove the `HAS_BOOST` conditionals (Boost is already required) | done | P2 | S | 0.3 | CI-14 | `2da3f147` |
 | CI-16 | Remove dead build code: `cpp/src/egttools.cpp` (not compiled), `FindEigen3.cmake` and `FindLpSolve.cmake` (unused) | done | P2 | S | 0.3 | CI-10 | `0a461c72` |
 | CI-17 | Review newer pybind11 releases and pin the `pybind11` submodule to a release tag | done | P2 | S | 0.3 | — | `be815773` |
-| CI-18 | Pin `scikit-build` below 1.0 (`pyproject.toml`, `tests.yml`, conda recipe): 1.0 builds through scikit-build-core in another directory, and the build is written for 0.x | doing | P0 | S | 0.3 | — | — |
+| CI-18 | Pin `scikit-build` below 1.0 (`pyproject.toml`, `tests.yml`, conda recipe): 1.0 builds through scikit-build-core in another directory, and the build is written for 0.x | done | P0 | S | 0.3 | — | `58ef6770` |
 | CI-19 | Evaluate scikit-build 1.x / scikit-build-core as the build backend: build directory, package data, `SKBUILD` install guards, wheel contents on every platform, conda recipe | todo | P2 | M | 0.4 | CI-18 | — |
 
 ## Notes
