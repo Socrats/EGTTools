@@ -118,6 +118,43 @@ def node_fitness(structure, actions: Configuration, node: int, group_payoff, nb_
     return float(operator(np.array(payoffs)))
 
 
+def group_key(group: List[int], scheme: str):
+    """The identifier of a group: the edge (as a sorted pair) under 'edges', the centre otherwise."""
+    return tuple(sorted(group)) if scheme == "edges" else group[0]
+
+
+def node_fitness_per_group(structure, actions: Configuration, node: int, game_of_group, nb_actions: int,
+                           scheme: str, aggregation) -> float:
+    """N 3.2 when groups play different games: ``game_of_group(key)`` gives the game (a group-payoff
+    function) of the group with identifier ``key`` (see ``group_key``)."""
+    graph = as_structure(structure).interaction
+    payoffs = []
+    for group in groups_of_node(graph, node, scheme):
+        counts = np.bincount([actions[m] for m in group], minlength=nb_actions)
+        payoffs.append(game_of_group(group_key(group, scheme))(counts)[actions[node]])
+    if not payoffs:
+        return 0.0
+    operator = AGGREGATIONS[aggregation] if isinstance(aggregation, str) else aggregation
+    return float(operator(np.array(payoffs)))
+
+
+def public_goods_game(r: float, c: float):
+    """N 3.1 for the public goods game: a defector earns r c n_C / n, a cooperator that minus c."""
+    def group_payoff(counts):
+        share = r * c * counts[1] / counts.sum()
+        return np.array([share, share - c])
+    return group_payoff
+
+
+def collective_risk_game(b: float, c: float, risk: float, m: int):
+    """N 3.1 for the collective-risk dilemma: success with at least m cooperators; defectors earn b
+    or b (1 - risk), cooperators that minus c b."""
+    def group_payoff(counts):
+        defector = b if counts[1] >= m else b * (1 - risk)
+        return np.array([defector, defector - c * b])
+    return group_payoff
+
+
 def all_fitness(structure, actions, group_payoff, nb_actions, scheme, aggregation) -> np.ndarray:
     structure = as_structure(structure)
     return np.array([node_fitness(structure, actions, i, group_payoff, nb_actions, scheme, aggregation)

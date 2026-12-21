@@ -5,6 +5,8 @@ Newest first. One line per change: `YYYY-MM-DD · ID · what happened`.
 - 2026-12-21 · CI-18 · Merged (`58ef6770`): scikit-build pinned below 1.0; Tests (scikit-build 0.19.1, C++ 79/79, Python 911 passed) and Wheels green.
 - 2026-12-21 · CI-18 · Started: scikit-build pinned below 1.0 (1.0 broke the Tests workflow's C++ test step).
 - 2026-12-21 · CI-19 · Added (0.4): evaluate scikit-build 1.x / scikit-build-core.
+- 2026-11-29 · NET-17 · Added: environment processes (game parameters or assignments changing over time), later.
+- 2026-11-29 · NET-10 · Review (branch `net-10-group-games`): group games, schemes, aggregation operators, games per group; one-game path within noise of hand-coded loops.
 - 2026-11-29 · NET-09 · Merged (`c0942a8c`): CSR graph and Structure; Tests and Wheels green.
 - 2026-11-29 · NET-01, DOC-12 · Merged (`321a27bd`): structured-population and birth-death/death-birth theory pages (population separate from structure; rules separate from schedules) and the engine-neutral reference with the exact chain (50 tests). Tests (incl. sanitizers) green.
 - 2026-11-29 · NET · Redesign planned (DECISIONS.md): NET-01 redefined (theory pages + engine-neutral reference); NET-09..16 added; NET-02, NET-04, NET-05 dropped (absorbed into NET-10/NET-11); NET-03, NET-06 re-pointed to the new core.

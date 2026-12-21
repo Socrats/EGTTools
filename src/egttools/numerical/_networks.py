@@ -19,14 +19,18 @@
 This module becomes public when the network engine replaces the 0.2.0 network classes. A
 :class:`Graph` is a simple undirected graph over the individuals 0..N-1 of a population; a
 :class:`Structure` holds the interaction graph and the replacement graph (by default the same).
+Group games (:class:`GroupGame` and the built-in games) give the payoffs of one group, and
+:class:`FitnessEvaluator` computes every individual's fitness on a structure.
 """
 from typing import Mapping, Sequence
 
 import numpy as np
 
-from .numerical_._networks import Graph, Structure
+from .numerical_._networks import (CollectiveRiskGame, FitnessEvaluator, Graph, GroupGame, InteractionScheme,
+                                   MatrixGame, PublicGoodsGame, Structure)
 
-__all__ = ["Graph", "Structure", "as_graph"]
+__all__ = ["CollectiveRiskGame", "FitnessEvaluator", "Graph", "GroupGame", "InteractionScheme", "MatrixGame",
+           "PublicGoodsGame", "Structure", "as_graph"]
 
 
 def _from_adjacency(adjacency: Mapping[int, Sequence[int]]) -> Graph:
@@ -120,3 +124,4 @@ def as_graph(value) -> Graph:
         pass
     raise TypeError(f"cannot build a Graph from {type(value).__name__}; pass a Graph, a networkx graph, "
                     "a scipy sparse matrix or a mapping {individual: neighbours}")
+
