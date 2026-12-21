@@ -12,7 +12,7 @@ import pytest
 import network_reference as ref
 from egttools.numerical._networks import (CollectiveRiskGame, Graph, GroupGame, InteractionScheme, MatrixGame,
                                           NetworkDynamics, PublicGoodsGame, Structure)
-from stats_helpers import DEFAULT_K, assert_detects, assert_within_k_se
+from stats_helpers import DEFAULT_K, assert_counts_match, assert_detects
 
 A = np.array([[3.0, 0.0], [5.0, 1.0]])
 INTERACTION = ref.random_connected_graph(6, 4, seed=9)
@@ -70,13 +70,14 @@ def test_sampler_matches_the_exact_transition_probabilities(rule, schedule, game
     samples = 100_000
     dynamics = NetworkDynamics(structure(), make_game(), x, rule=rule, beta=1.3, mu=0.05, schedule=schedule,
                                lp_scale=6.0, scheme=scheme, aggregation=aggregation, seed=3610063510)
-    frequencies = dynamics.sample_transitions(samples) / samples
+    counts = dynamics.sample_transitions(samples)
+    frequencies = counts / samples
     exact = exact_row(rule, schedule, game_name, x, 1.3, 0.05)
     se = np.sqrt(np.maximum(exact * (1 - exact), 1e-300) / samples)
-    # Outcomes with probability 0 must never occur; the others within k SE.
-    assert np.all(frequencies[exact == 0] == 0)
+    # An exact binomial test per outcome: some outcomes have expected counts far below 1, where a
+    # single occurrence would give a huge z-score. Outcomes with probability 0 must never occur.
+    assert_counts_match(counts, exact, samples, label=f"{rule}, {schedule}")
     mask = exact > 0
-    assert_within_k_se(frequencies[mask], exact[mask], se[mask], label=f"{rule}, {schedule}")
     wrong = exact_row(rule, schedule, game_name, x, 0.2, 0.05)
     if np.max(np.abs(wrong - exact)[mask] / se[mask]) >= 2 * DEFAULT_K:  # power, where the rule depends on beta
         assert_detects(frequencies[mask], wrong[mask], se[mask])
@@ -88,13 +89,11 @@ def test_birth_death_weights_stay_valid_under_strong_selection():
                                beta=40.0, mu=0.05, seed=1)
     dynamics.update(20_000)
     assert set(dynamics.strategies.tolist()) <= {0, 1}
-    frequencies = dynamics.sample_transitions(50_000) / 50_000
+    counts = dynamics.sample_transitions(50_000)
     x = dynamics.strategies.tolist()
     chain = ref.ExactChain(reference_structure(False), ref.matrix_game(A * 20), 2, "bd", 40.0, 0.05, "edges", "sum")
     exact = chain.transition[chain.configurations.index(tuple(x))]
-    se = np.sqrt(np.maximum(exact * (1 - exact), 1e-300) / 50_000)
-    mask = exact > 1e-12
-    assert_within_k_se(frequencies[mask], exact[mask], se[mask], label="bd, beta = 40")
+    assert_counts_match(counts, np.clip(exact, 0.0, 1.0), 50_000, label="bd, beta = 40")
 
 
 def test_set_strategies_and_reproducibility():
