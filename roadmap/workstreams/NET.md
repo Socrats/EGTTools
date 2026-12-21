@@ -29,14 +29,16 @@ Findings so far:
 | NET-09 | Population structure: `CSRGraph` (validated, 64-bit) and `Structure` (interaction and replacement graphs over the population, by default the same), with the Python `Graph` (from networkx, CSR, adjacency dict, scipy) | done | P0 | S | 0.3 | NET-01 | `c0942a8c` |
 | NET-10 | Group games (`GroupGame`: payoffs of one group from its action counts), interaction schemes (edges, focal group, centred groups), aggregation operator, games assigned per group (environment layer), fitness evaluator with local invalidation and composition memo; port the games | done | P0 | L | 0.3 | NET-09 | `1daf9c97` |
 | NET-11 | Update rules as individual distributions (PC, LP, DB) or events (BD), separate from update schedules (asynchronous, synchronous, partial rate alpha); one kernel shared by sampling and the exact gradient; generic mutation layer; sum-tree BD; max-subtracted weights | done | P0 | M | 0.3 | NET-10 | `bd63b31d` |
-| NET-12 | Two-phase action resolution (identity, local, global) for strategies whose action depends on the network | todo | P1 | M | 0.3 | NET-10 | — |
+| NET-12 | Action hook in the engine: the identity action layer stays on today's code path; the engine reports exactly which individuals' actions changed, and the birth-death weights refresh their fitness neighbourhood; network group games documented as strategy-level; Definition 1.2 rewritten | todo | P1 | S | 0.3 | NET-11 | — |
 | NET-13 | Network driver and estimators on the new core, result objects, sweep; replace the 0.2.0 network API and delete the old engine; co-evolution moved to `legacy/` with its SE fixed | todo | P0 | L | 0.3 | NET-11, NET-12, NET-14, NET-18, NET-19, MC-03, PERF-04 | — |
-| NET-14 | Schedules for beta and mu (in generations or steps) for every update rule; replaces TDPC | todo | P1 | S | 0.3 | NET-11 | — |
+| NET-14 | Time-varying beta and mu for every update rule (replaces TDPC): piecewise constant in generations (or steps); the dynamics holds the time functions, each chain its time and current values; birth-death weights rebuilt when beta changes | todo | P1 | M | 0.3 | NET-11 | — |
 | NET-15 | Native-speed user extensions: numba `cfunc` network games and aggregation operators | todo | P2 | M | 0.3 | NET-06 | — |
 | NET-16 | Co-evolution (rewiring) on the new engine (`MutableGraph`), replacing the legacy classes | todo | P2 | L | later | NET-13 | — |
 | NET-17 | Environment processes on the new engine: game parameters or game assignments that change over time, possibly with feedback from the strategies (theory section + spec tests) | todo | P2 | M | later | NET-13 | — |
 | NET-18 | Evaluator policies and specialisations: separate a cacheable regular part of fitness from the part that depends on group sizes and degrees; precomputed tables per group size for static structures; incremental updates for linear games; compile-time specialisations (known built-in game, two actions, regular graph) chosen at construction, each kept only if measured faster, with a generic fallback (design with the maintainer's derivation) | todo | P1 | L | 0.3 | NET-10 | — |
 | NET-19 | Graph concept for the engine (`neighbours`, `degree`, `nb_nodes`) so the evaluator and dynamics are templated on the graph type (CSR now; implicit lattices and complete graphs; `MutableGraph` later); A/B of 32-bit node ids (indptr stays 64-bit) and of locality relabelling (BFS / reverse Cuthill-McKee, permutation kept for user labels) | todo | P1 | M | 0.3 | NET-09 | — |
+| NET-20 | Group-structured dynamics on networks: clusters that act as groups and compete (in-group and out-group, multilevel selection on structures), as a specialised dynamics; theory first | todo | P3 | L | later | NET-13 | — |
+| NET-21 | Evolutionary dynamics with memory across updates or generations (the process over strategies alone is not Markov), as a specialised dynamics with an extended state; theory first | todo | P3 | L | later | NET-13 | — |
 
 ## Notes
 
@@ -201,3 +203,38 @@ Findings so far:
   arrays. 32-bit node ids halve the index traffic of the edge kernel; kept only if the A/B shows a
   gain (allowed by DECISIONS 2026-11-19 only with a measured reason). Before NET-13, which would
   otherwise fix the concrete graph type.
+- **Strategies and action resolution** (maintainer, 2026-12-21, DECISIONS): a strategy is defined
+  together with its game, which fixes timing and information; in simultaneous games a strategy
+  uses only past behaviour, never others' current actions. Three places where behaviour can be
+  resolved: (A) within one interaction (one-shot or repeated play in a group): payoffs depend on the
+  group's strategy composition, so a strategy-level group game covers it and the engine needs no
+  action layer; (B) across groups (individuals organised in groups that compete) and (C) across
+  time (memory of earlier updates; the evolutionary process over strategies is no longer Markov)
+  are changes of the evolutionary dynamics; they become specialised dynamics (NET-20, NET-21) and
+  stay outside the strategy design. The strategy architecture (interaction protocols
+  with typed, stateless strategies) is API-16 (0.4). A generic resolver that lets a strategy react
+  to its neighbours' current actions was considered and rejected: it assumes an observation
+  protocol the game may not have.
+- **NET-12** (scope reduced 2026-12-21): the hook only. Identity compiled as today's path (2% gate
+  on the NET-10/11 benchmarks); exact set of changed actions reported to the dynamics; docs state
+  that network group games are strategy-level and that B and C are not supported; Definition 1.2's
+  example (it presumes observing current actions) rewritten. NET-13's public API accepts a
+  strategy-level group game, so API-16's protocols plug in later without breaking it.
+- **NET-14** (design approved 2026-12-21): chains share one immutable `Dynamics` and run in
+  parallel at different times, so `Dynamics` holds the time functions beta(t), mu(t) and each
+  `ChainState` holds its time (elementary steps) and current values, refreshed when a breakpoint
+  is crossed; `kernel`, `gradient` and `individual_rule` take the parameters explicitly. Form:
+  piecewise constant, breakpoints (t, value) strictly increasing from 0 (the TDPC format;
+  Pinheiro, Pacheco & Santos 2021); generations by default (N elementary steps asynchronously, one
+  update otherwise), steps optional; Python `beta=1.0` or `beta=[(0, 1.0), (500, 2.0)]`, same for
+  `mu`. C++ type `PiecewiseConstant` (avoids a clash with the update `Schedule`), in a shared
+  header for the well-mixed MC redesign. A beta change invalidates the birth-death sum tree. Not
+  now: piecewise linear, Python callables. `lp_scale` stays constant; its staleness after a
+  parameter-changing `refresh_game` belongs to NET-17. Tests: values at t for both units and
+  schedules; kernel at t equals the reference with beta(t), mu(t); sampler across a breakpoint vs
+  the exact row (`assert_counts_match`); BD tree after a beta change equals a fresh rebuild;
+  validation; constant parameters give bit-identical results to before (fixed seed). Theory: a
+  short definition (time-inhomogeneous chain; stationary quantities only for constant parameters).
+- **NET-20, NET-21** (2026-12-21): might be needed (clusters acting as groups; memory across time,
+  which several papers consider); each is a different evolutionary dynamics with its own theory,
+  implemented as a specialisation so the general design stays simple.

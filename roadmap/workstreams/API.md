@@ -22,6 +22,8 @@ abruptly.
 | API-13 | `NPlayerStagHunt` (C++ and Python): defectors in mixed groups get k F / N instead of k F c / N; fix the payoffs and the docstring (copied from `OneShotCRD`) | todo | P1 | S | 0.3 | TEST-09 | — |
 | API-14 | Deprecate `StochDynamics` (Python, legacy): `DeprecationWarning` on construction, docs point to `PairwiseComparison` | done | P2 | S | 0.3 | — | `8b3f5dec` |
 | API-15 | One stage-game interface for well-mixed and structured populations: adapter from `GroupGame` to the well-mixed N-player game interface for a chosen group size, partial adapter back (2-player matrix games on edges, N-player games on regular graphs); remove the duplicated matrix, public goods and collective-risk implementations | todo | P2 | M | 0.4 | NET-13 | — |
+| API-16 | Strategy architecture: interaction protocols (one-shot, repeated; sequential later) with typed, stateless strategy interfaces whose signature is the information set; a protocol combines a stage game and strategies into a strategy-level group game used by both engines; exact expected payoffs where feasible, Monte Carlo only with a stated error; NFG and CRD strategies ported with compatibility wrappers; theory page first | todo | P1 | L | 0.4 | API-15 | — |
+| API-17 | `NormalFormGame` with stateful strategies: check self-play (the same strategy object plays both sides, so internal state such as GradualTFT's counters may be shared) and state the error of the stochastic expected payoffs (10 000 sampled plays); fix or document | todo | P1 | S | 0.3 | — | — |
 
 ## Notes
 
@@ -105,3 +107,18 @@ abruptly.
   stay separate (expectation over random groups vs aggregation over given groups). Both engines read
   precomputed tables in their hot loops, so the shared interface costs nothing per update. Keeps
   backward compatibility of the well-mixed game classes.
+- **API-16** (maintainer, 2026-12-21, DECISIONS): direction O3, protocols. Today each game family
+  defines its strategy interface and the method signature is the information set
+  (`AbstractNFGStrategy::get_action(t, opponent's previous action)`); protocols keep that property
+  and let strategy helpers be shared by every stage game with the same protocol. Strategies are
+  stateless (`act(observation) const`); the protocol owns the history, so strategies are
+  thread-safe and self-play is safe by construction. Strategies with internal states are a Markov
+  chain of their own (finite-state or memory-n strategies); their payoffs come from that chain, as
+  in the literature on repeated games (e.g. Hilbe and co-authors solve its stationary
+  distribution). How protocols handle them needs careful design and is part of this task.
+  Expected payoffs: exact where feasible (Markov chain over the round histories, closed forms),
+  Monte Carlo only with a stated error. Helpers wanted for speed: they matter for large groups
+  (too many compositions to tabulate), stochastic strategies and long repeated games. Breaking
+  change for the NFG and CRD strategy classes, with compatibility wrappers. Design document and
+  theory page before code; settled with the maintainer.
+- **API-17** (2026-12-21): found while designing API-16; not yet reproduced.

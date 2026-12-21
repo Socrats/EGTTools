@@ -3,6 +3,26 @@
 Newest first. Each entry gives the date, the decision, the reasoning, and the
 affected task IDs.
 
+## 2026-12-21: Strategies belong to their game; protocols for strategy helpers
+A strategy is defined together with its game, which fixes timing and information: in simultaneous
+games a strategy can use only past behaviour, never the current actions of others; it observes
+actions in order only if the game says so. Strategies will be organised by interaction protocol
+(one-shot, repeated; sequential later), each with a typed, stateless strategy interface whose
+signature is its information set; a protocol combines a stage game and strategies into a
+strategy-level group game for both engines, with exact expected payoffs where feasible (API-16,
+0.4). Behaviour resolved across groups (individuals organised in competing groups) or across time
+(memory that breaks the Markov property of the evolutionary process) is a change of the
+evolutionary dynamics; both become specialised dynamics (NET-20, NET-21) and stay outside the
+strategy design. In 0.3 the network engine keeps only an action hook (NET-12). A generic resolver
+letting strategies react to their neighbours' current actions was rejected. Affects NET-12,
+NET-13, NET-20, NET-21, API-15, API-16.
+
+## 2026-12-21: Time-varying selection and mutation held per chain
+Chains share one immutable `Dynamics` and run in parallel, each at its own time, so beta(t) and
+mu(t) are time functions in `Dynamics` and the current values live in each chain's state.
+Piecewise constant in generations (steps optional), as the TDPC rule it replaces. Affects NET-14,
+NET-13.
+
 ## 2026-12-21: Update dynamics configured from the fitness configuration
 `Dynamics` takes the structure, interaction scheme, aggregation and games from the fitness
 evaluator instead of separate arguments, which could disagree with it (a wrong scheme leaves the
