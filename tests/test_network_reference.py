@@ -170,7 +170,8 @@ def test_kernel_is_a_valid_probability(rule, schedule):
     game = ref.matrix_game(A3)
     for x in [(0, 1, 2, 0, 1, 2), (0, 0, 0, 1, 1, 2), (2,) * 6]:
         f = ref.all_fitness(g, x, game, 3, "edges", "sum")
-        k_matrix = ref.kernel(rule, g, x, f, 3, 1.3, 0.05, lp_scale=10.0, schedule=schedule)
+        lp = ref.lp_parameters(g, game, 3, "edges", "sum", lp_scale=10.0)
+        k_matrix = ref.kernel(rule, g, x, f, 3, 1.3, 0.05, lp, schedule=schedule)
         assert np.all(k_matrix >= 0)
         if schedule == "asynchronous":
             assert k_matrix.sum() <= 1 + 1e-12  # at most one change per elementary step
@@ -203,11 +204,12 @@ def test_without_mutation_homogeneous_configurations_are_absorbing(rule, schedul
 def test_asynchronous_kernel_is_the_individual_rule_over_n():
     g, x = ref.cycle_graph(6), (0, 1, 1, 0, 1, 0)
     f = ref.all_fitness(g, x, ref.matrix_game(A), 2, "edges", "sum")
+    lp = ref.lp_parameters(g, ref.matrix_game(A), 2, "edges", "sum", lp_scale=6.0)
     for rule in sorted(ref.INDIVIDUAL_RULES):
-        r = ref.individual_rule(rule, g, x, f, 2, 1.0, 0.05, lp_scale=6.0)
-        np.testing.assert_allclose(ref.kernel(rule, g, x, f, 2, 1.0, 0.05, 6.0, "asynchronous"), r / 6)
-        np.testing.assert_allclose(ref.kernel(rule, g, x, f, 2, 1.0, 0.05, 6.0, "synchronous"), r)
-        np.testing.assert_allclose(ref.kernel(rule, g, x, f, 2, 1.0, 0.05, 6.0, 0.25), 0.25 * r)
+        r = ref.individual_rule(rule, g, x, f, 2, 1.0, 0.05, lp)
+        np.testing.assert_allclose(ref.kernel(rule, g, x, f, 2, 1.0, 0.05, lp, "asynchronous"), r / 6)
+        np.testing.assert_allclose(ref.kernel(rule, g, x, f, 2, 1.0, 0.05, lp, "synchronous"), r)
+        np.testing.assert_allclose(ref.kernel(rule, g, x, f, 2, 1.0, 0.05, lp, 0.25), 0.25 * r)
 
 
 def test_rate_one_is_synchronous():
@@ -268,3 +270,47 @@ def test_isothermal_theorem_depends_on_the_replacement_graph_only():
     chain = ref.ExactChain(structure, ref.matrix_game(constant), 2, "bd", beta, 0.0, "edges", "mean")
     r = np.exp(beta * (constant[0, 0] - constant[1, 0]))
     assert chain.fixation_probability(0, 1) == pytest.approx((1 - 1 / r) / (1 - 1 / r ** 6), rel=1e-10)
+
+
+# ---------------------------------------------------------------------------
+# N 4.3: the linear-proportional scale
+# ---------------------------------------------------------------------------
+
+def test_linear_proportional_on_edges_with_sums_is_the_published_rule():
+    """Santos, Pacheco & Lenaerts (2006): p = (f_j - f_i) / (max(k_i, k_j) D) with D = max(T, R) -
+    min(S, P) (R = 1, P = 0), written out here independently of lp_parameters."""
+    t, s_ = 1.6, -0.4
+    a = np.array([[1.0, s_], [t, 0.0]])
+    g = ref.random_connected_graph(7, 4, seed=5)
+    x = (0, 1, 1, 0, 1, 0, 0)
+    f = ref.all_fitness(g, x, ref.matrix_game(a), 2, "edges", "sum")
+    counts, d = ref.lp_parameters(g, ref.matrix_game(a), 2, "edges", "sum")
+    assert d == pytest.approx(max(t, 1.0) - min(s_, 0.0))
+    np.testing.assert_array_equal(counts, [len(row) for row in g])
+    expected = np.zeros((7, 2))
+    for i in range(7):
+        for j in g[i]:
+            if x[j] != x[i] and f[j] > f[i]:
+                expected[i, x[j]] += (f[j] - f[i]) / (max(len(g[i]), len(g[j])) * d) / len(g[i])
+    np.testing.assert_allclose(ref.individual_rule("lp", g, x, f, 2, 1.0, 0.0, (counts, d)), expected, atol=1e-15)
+
+
+@pytest.mark.parametrize("scheme", ["edges", "focal", "centred"])
+def test_linear_proportional_counts_follow_the_groups(scheme):
+    g = ref.star_graph(5)
+    counts, _ = ref.lp_parameters(g, ref.matrix_game(A), 2, scheme, "sum")
+    expected = {"edges": [4, 1, 1, 1, 1], "focal": [1] * 5, "centred": [5, 2, 2, 2, 2]}[scheme]
+    np.testing.assert_array_equal(counts, expected)
+    np.testing.assert_array_equal(ref.lp_parameters(g, ref.matrix_game(A), 2, scheme, "mean")[0], [1] * 5)
+
+
+def test_linear_proportional_range_needs_zero_only_for_sums():
+    positive = np.array([[2.0, 3.0], [2.5, 2.0]])
+    g = ref.cycle_graph(5)
+    assert ref.lp_parameters(g, ref.matrix_game(positive), 2, "edges", "sum")[1] == 3.0
+    assert ref.lp_parameters(g, ref.matrix_game(positive), 2, "edges", "mean")[1] == 1.0
+    # An isolated individual (fitness 0) puts 0 back into the range of a mean.
+    isolated = ref.graph_from_edges(4, [(0, 1), (1, 2)])
+    assert ref.lp_parameters(isolated, ref.matrix_game(positive), 2, "edges", "mean")[1] == 3.0
+    with pytest.raises(ValueError, match="explicit lp_scale"):
+        ref.lp_parameters(g, ref.matrix_game(positive), 2, "edges", np.max)

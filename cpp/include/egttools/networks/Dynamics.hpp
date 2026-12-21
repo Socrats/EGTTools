@@ -24,6 +24,7 @@
 #include <cstdint>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <random>
 #include <stdexcept>
 #include <string>
@@ -50,9 +51,10 @@ namespace egttools::networks {
     };
 
     struct RuleParameters {
-        double beta = 1.0;    ///< intensity of selection
-        double mu = 0.0;      ///< mutation probability (N 4.5)
-        double lp_scale = 1.0;///< payoff scale D of the linear-proportional rule (N 4.3)
+        double beta = 1.0;///< intensity of selection
+        double mu = 0.0;  ///< mutation probability (N 4.5)
+        /// Payoff scale D of the linear-proportional rule (N 4.3); default: the games' payoff range.
+        std::optional<double> lp_scale = std::nullopt;
     };
 
     /**
@@ -81,19 +83,29 @@ namespace egttools::networks {
     class Dynamics {
     public:
         /**
-         * @param scheme the interaction scheme of the fitness evaluator, which fixes how far a change of
-         *        strategy reaches (distance 1 for edges and focal groups, 2 for centred groups).
+         * @param evaluator the fitness evaluator the dynamics is configured from: the structure, the
+         *        interaction scheme (how far a change of strategy reaches: distance 1 for edges and
+         *        focal groups, 2 for centred groups), the aggregation and the games (the
+         *        linear-proportional scale). They are read here once; the dynamics keeps no reference
+         *        to the evaluator, and runs on any evaluator built from the same configuration.
+         * @param nb_strategies number of strategies (strategies may differ from actions).
          * @throws std::invalid_argument for birth-death with a schedule other than asynchronous, a
-         *         negative beta, mu outside [0, 1], a non-positive lp_scale, or fewer than 1 strategy.
+         *         negative beta, mu outside [0, 1], a non-positive lp_scale, fewer than 1 strategy, or
+         *         a linear-proportional rule with a custom aggregation (or games whose payoff range
+         *         cannot be computed) and no lp_scale.
          */
-        Dynamics(std::shared_ptr<const Structure> structure, UpdateRule rule, Schedule schedule,
-                 RuleParameters parameters, int64_t nb_strategies, InteractionScheme scheme);
+        Dynamics(const FitnessEvaluator &evaluator, UpdateRule rule, Schedule schedule, RuleParameters parameters,
+                 int64_t nb_strategies);
 
         [[nodiscard]] UpdateRule rule() const { return rule_; }
         [[nodiscard]] const Schedule &schedule() const { return schedule_; }
         [[nodiscard]] const RuleParameters &parameters() const { return parameters_; }
         [[nodiscard]] int64_t nb_strategies() const { return k_; }
         [[nodiscard]] int64_t population_size() const { return n_; }
+        /// N 4.3: the payoff scale D in use (the explicit lp_scale, or the games' payoff range).
+        [[nodiscard]] double lp_scale() const { return lp_scale_; }
+        /// N 4.3: number of payoffs summed into each individual's fitness (1 unless summed).
+        [[nodiscard]] const std::vector<double> &lp_counts() const { return lp_count_; }
 
         /// N 4.1: r_i(s) for s != x_i into out (length k; out[x_i] = 0). Individual rules only.
         template<class Fit>
@@ -127,6 +139,7 @@ namespace egttools::networks {
         void set_leaf_(ChainState &state, Node j, double weight) const;
         template<class Fit>
         void apply_(Fit &fit, ChainState &state, Node i, int64_t s) const;
+        void init_linear_proportional_(const FitnessEvaluator &evaluator);
 
         std::shared_ptr<const Structure> structure_;
         const CSRGraph *replacement_;
@@ -136,6 +149,9 @@ namespace egttools::networks {
         RuleParameters parameters_;
         int64_t k_, n_;
         int radius_;
+        // N 4.3: p = min(1, (f_j - f_i) / (max(n_i, n_j) D)), n_i and D fixed at construction.
+        std::vector<double> lp_count_;
+        double lp_scale_ = 1.0;
     };
 
     // ------------------------------------------------------------------
@@ -147,20 +163,75 @@ namespace egttools::networks {
         return {Kind::Partial, rate};
     }
 
-    inline Dynamics::Dynamics(std::shared_ptr<const Structure> structure, const UpdateRule rule, const Schedule schedule,
-                              const RuleParameters parameters, const int64_t nb_strategies, const InteractionScheme scheme)
-        : structure_(std::move(structure)), rule_(rule), schedule_(schedule), parameters_(parameters), k_(nb_strategies) {
-        if (!structure_) throw std::invalid_argument("a structure is required");
+    inline Dynamics::Dynamics(const FitnessEvaluator &evaluator, const UpdateRule rule, const Schedule schedule,
+                              const RuleParameters parameters, const int64_t nb_strategies)
+        : structure_(evaluator.structure()), rule_(rule), schedule_(schedule), parameters_(parameters), k_(nb_strategies) {
         replacement_ = &structure_->replacement();
         interaction_ = &structure_->interaction();
         n_ = structure_->population_size();
         if (k_ < 1) throw std::invalid_argument("there must be at least one strategy");
         if (!(parameters_.beta >= 0.0) || !std::isfinite(parameters_.beta)) throw std::invalid_argument("beta must be >= 0");
         if (!(parameters_.mu >= 0.0 && parameters_.mu <= 1.0)) throw std::invalid_argument("mu must be in [0, 1]");
-        if (!(parameters_.lp_scale > 0.0)) throw std::invalid_argument("lp_scale must be > 0");
+        if (parameters_.lp_scale && !(*parameters_.lp_scale > 0.0 && std::isfinite(*parameters_.lp_scale)))
+            throw std::invalid_argument("lp_scale must be > 0");
         if (rule_ == UpdateRule::BirthDeath && schedule_.kind != Schedule::Kind::Asynchronous)
             throw std::invalid_argument("birth-death is a reproduction event and is only defined asynchronously");
-        radius_ = scheme == InteractionScheme::CentredGroups ? 2 : 1;
+        radius_ = evaluator.scheme() == InteractionScheme::CentredGroups ? 2 : 1;
+        if (rule_ == UpdateRule::LinearProportional) init_linear_proportional_(evaluator);
+    }
+
+    inline void Dynamics::init_linear_proportional_(const FitnessEvaluator &evaluator) {
+        const auto scheme = evaluator.scheme();
+        const auto kind = evaluator.aggregation_kind();
+        const bool summed = kind == AggregationKind::Sum;
+        // n_i: payoffs summed into i's fitness (groups on the interaction graph); 1 otherwise.
+        lp_count_.assign(static_cast<size_t>(n_), 1.0);
+        if (summed && scheme != InteractionScheme::FocalGroup)
+            for (Node i = 0; i < n_; ++i)
+                lp_count_[static_cast<size_t>(i)] = static_cast<double>(interaction_->degree(i)) +
+                                                    (scheme == InteractionScheme::CentredGroups ? 1.0 : 0.0);
+        if (parameters_.lp_scale) {
+            lp_scale_ = *parameters_.lp_scale;
+            return;
+        }
+        if (kind == AggregationKind::Custom)
+            throw std::invalid_argument("the linear-proportional rule needs an explicit lp_scale with a custom aggregation");
+        // D: the payoff range over every game and every group size that occurs.
+        std::vector<char> size_seen;
+        bool isolated = false;
+        for (Node c = 0; c < n_; ++c) {
+            const auto degree = interaction_->degree(c);
+            isolated = isolated || degree == 0;
+            const auto size = scheme == InteractionScheme::Edges ? (degree > 0 ? 2 : 0) : degree + 1;
+            if (size == 0) continue;
+            if (static_cast<int64_t>(size_seen.size()) <= size) size_seen.resize(static_cast<size_t>(size + 1), 0);
+            size_seen[static_cast<size_t>(size)] = 1;
+        }
+        double low = std::numeric_limits<double>::infinity(), high = -std::numeric_limits<double>::infinity();
+        for (const auto &game: evaluator.games())
+            for (int64_t size = 1; size < static_cast<int64_t>(size_seen.size()); ++size) {
+                if (!size_seen[static_cast<size_t>(size)]) continue;
+                PayoffBounds bounds{};
+                try {
+                    bounds = game->payoff_bounds(size);
+                } catch (const std::domain_error &e) {
+                    throw std::invalid_argument(std::string(e.what()) +
+                                                "; give the linear-proportional rule an explicit lp_scale");
+                }
+                low = std::min(low, bounds.min);
+                high = std::max(high, bounds.max);
+            }
+        // Sums over different numbers of groups compare n_j payoffs with n_i payoffs, so 0 must be in
+        // the range; an individual in no group (isolated, on edges) has fitness 0.
+        if (summed || (scheme == InteractionScheme::Edges && isolated) || !(low <= high)) {
+            low = std::min(low, 0.0);
+            high = std::max(high, 0.0);
+        }
+        const double range = high - low;
+        if (!std::isfinite(range))
+            throw std::invalid_argument("the games' payoff range is not finite; give the linear-proportional rule an explicit lp_scale");
+        // A zero range means equal fitness everywhere, where the rule never divides; any D works.
+        lp_scale_ = range > 0.0 ? range : 1.0;
     }
 
     template<class Fit>
@@ -170,7 +241,9 @@ namespace egttools::networks {
             return 1.0 / (1.0 + std::exp(-parameters_.beta * (fj - fi)));
         // N 4.3
         if (fj <= fi) return 0.0;
-        const auto scale = static_cast<double>(std::max(replacement_->degree(i), replacement_->degree(j))) * parameters_.lp_scale;
+        // n_i, n_j >= 1 whenever f_j > f_i (an individual in no group has fitness 0, and so does every
+        // individual when no one is in a group).
+        const double scale = std::max(lp_count_[static_cast<size_t>(i)], lp_count_[static_cast<size_t>(j)]) * lp_scale_;
         return std::min(1.0, (fj - fi) / scale);
     }
 

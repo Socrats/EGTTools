@@ -49,6 +49,12 @@ namespace egttools::networks {
         }
     };
 
+    /// Smallest and largest payoff of a game in groups of one size (see GroupGame::payoff_bounds).
+    struct PayoffBounds {
+        double min;
+        double max;
+    };
+
     /**
      * @brief A game played by one group (N 3.1): the payoff of each action present, from the action
      * counts of the group (all members included). Edges are groups of two.
@@ -75,6 +81,21 @@ namespace egttools::networks {
          */
         virtual void group_payoffs(const int64_t *counts, int64_t group_size, double *out) const = 0;
 
+        /// Largest number of compositions the default payoff_bounds enumerates.
+        static constexpr int64_t max_enumerated_compositions = 1'000'000;
+
+        /**
+         * @brief Smallest and largest payoff that any action present can receive in a group of
+         * group_size members, over every composition of the group (as group_payoffs computes them).
+         *
+         * The default enumerates the compositions; games override it with a closed form that
+         * evaluates the extreme compositions through the same arithmetic as group_payoffs.
+         * @throws std::invalid_argument if group_size < 1.
+         * @throws std::domain_error if the default would enumerate more than
+         *         max_enumerated_compositions compositions.
+         */
+        [[nodiscard]] virtual PayoffBounds payoff_bounds(int64_t group_size) const;
+
         [[nodiscard]] virtual std::vector<std::string> strategy_names() const;
         /// False when payoffs cannot be computed concurrently (games written in Python).
         [[nodiscard]] virtual bool thread_safe() const { return true; }
@@ -95,6 +116,9 @@ namespace egttools::networks {
         [[nodiscard]] InteractionScheme default_scheme() const override { return InteractionScheme::Edges; }
         [[nodiscard]] Aggregation default_aggregation() const override { return Aggregation::of(AggregationKind::Sum); }
         void group_payoffs(const int64_t *counts, int64_t group_size, double *out) const override;
+        /// Groups of one: 0. Larger groups: the extremes are reached when every other member plays
+        /// one action, so they are the min and max over (a, b) of A[a][b] averaged over group_size - 1.
+        [[nodiscard]] PayoffBounds payoff_bounds(int64_t group_size) const override;
         [[nodiscard]] std::string type() const override { return "MatrixGame"; }
         [[nodiscard]] const Matrix2D &payoffs() const { return payoffs_; }
 
@@ -117,10 +141,15 @@ namespace egttools::networks {
         [[nodiscard]] InteractionScheme default_scheme() const override { return InteractionScheme::CentredGroups; }
         [[nodiscard]] Aggregation default_aggregation() const override { return Aggregation::of(AggregationKind::Mean); }
         void group_payoffs(const int64_t *counts, int64_t group_size, double *out) const override;
+        /// Payoffs grow with n_C: a defector (n_C in [0, n - 1]) and a cooperator (n_C in [1, n])
+        /// reach their extremes at the ends of these ranges.
+        [[nodiscard]] PayoffBounds payoff_bounds(int64_t group_size) const override;
         [[nodiscard]] std::vector<std::string> strategy_names() const override { return {"Defect", "Cooperate"}; }
         [[nodiscard]] std::string type() const override { return "PublicGoodsGame"; }
 
     private:
+        /// The defector's payoff r c n_C / n, shared by group_payoffs and payoff_bounds.
+        [[nodiscard]] double share_(int64_t nb_cooperators, int64_t group_size) const;
         double r_, c_;
     };
 
@@ -138,10 +167,16 @@ namespace egttools::networks {
         [[nodiscard]] InteractionScheme default_scheme() const override { return InteractionScheme::CentredGroups; }
         [[nodiscard]] Aggregation default_aggregation() const override { return Aggregation::of(AggregationKind::Mean); }
         void group_payoffs(const int64_t *counts, int64_t group_size, double *out) const override;
+        /// Over the outcomes (success, failure) each action can meet in a group of this size: a
+        /// defector sees n_C in [0, n - 1], a cooperator n_C in [1, n].
+        [[nodiscard]] PayoffBounds payoff_bounds(int64_t group_size) const override;
         [[nodiscard]] std::vector<std::string> strategy_names() const override { return {"Defect", "Cooperate"}; }
         [[nodiscard]] std::string type() const override { return "CollectiveRiskGame"; }
 
     private:
+        /// Payoffs of a defector and a cooperator, shared by group_payoffs and payoff_bounds.
+        [[nodiscard]] double defector_(bool success) const;
+        [[nodiscard]] double cooperator_(bool success) const;
         double endowment_, cost_, risk_;
         int64_t min_nb_cooperators_;
     };

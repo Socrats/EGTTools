@@ -198,6 +198,13 @@ class GroupGame:
         ...
     def nb_strategies(self) -> int:
         ...
+    def payoff_bounds(self, group_size: typing.SupportsInt | typing.SupportsIndex) -> tuple[float, float]:
+        """
+        ``(min, max)``: the smallest and largest payoff any action present can receive in a group of
+        ``group_size`` members. Used for the default scale of the linear-proportional rule. The default
+        enumerates every composition of the group through ``group_payoffs`` (a ``ValueError`` when there
+        are too many); override it with a closed form for large groups with many actions.
+        """
     def strategy_names(self) -> list[str]:
         ...
     def type(self) -> str:
@@ -279,7 +286,7 @@ class NetworkDynamics:
     @staticmethod
     def _pybind11_conduit_v1_(*args, **kwargs):
         ...
-    def __init__(self, structure: Structure, games: typing.Any, strategies: collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex], rule: str = 'pc', beta: typing.SupportsFloat | typing.SupportsIndex = 1.0, mu: typing.SupportsFloat | typing.SupportsIndex = 0.0, schedule: typing.Any = 'asynchronous', lp_scale: typing.SupportsFloat | typing.SupportsIndex = 1.0, scheme: typing.Any = None, aggregation: typing.Any = None, group_games: collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex] = [], seed: typing.SupportsInt | typing.SupportsIndex = 0) -> None:
+    def __init__(self, structure: Structure, games: typing.Any, strategies: collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex], rule: str = 'pc', beta: typing.SupportsFloat | typing.SupportsIndex = 1.0, mu: typing.SupportsFloat | typing.SupportsIndex = 0.0, schedule: typing.Any = 'asynchronous', lp_scale: typing.SupportsFloat | typing.SupportsIndex | None = None, scheme: typing.Any = None, aggregation: typing.Any = None, group_games: collections.abc.Sequence[typing.SupportsInt | typing.SupportsIndex] = [], seed: typing.SupportsInt | typing.SupportsIndex = 0) -> None:
         ...
     def gradient(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float64], "[m, 1]"]:
         """
@@ -295,6 +302,16 @@ class NetworkDynamics:
         ...
     def update(self, nb_updates: typing.SupportsInt | typing.SupportsIndex = 1) -> None:
         ...
+    @property
+    def lp_counts(self) -> list[float]:
+        """
+        Number of payoffs summed into each individual's fitness (linear-proportional).
+        """
+    @property
+    def lp_scale(self) -> float:
+        """
+        The linear-proportional scale D in use.
+        """
     @property
     def strategies(self) -> numpy.typing.NDArray[numpy.int64]:
         ...
