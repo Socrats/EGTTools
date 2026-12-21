@@ -55,7 +55,7 @@ requirements:
   host:
     - python
     - pip
-    - scikit-build >=0.13.1
+    - scikit-build >=0.13.1,<1
     - setuptools >=77
     - wheel
     - numpy >=1.26.3

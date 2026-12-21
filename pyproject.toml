@@ -2,7 +2,7 @@
 requires = [
     "setuptools>=77",
     "wheel",
-    "scikit-build>=0.13.1",
+    "scikit-build>=0.13.1,<1",
     "cmake>=3.18",
     "ninja; platform_system!='Windows'",
     "setuptools-scm>=7",
