@@ -87,7 +87,7 @@ jobs:
           python -m pip install --upgrade pip
           # Build backend requirements (see [build-system] in pyproject.toml); cmake < 4 because the
           # pinned vcpkg submodule still uses cmake_minimum_required < 3.5.
-          python -m pip install "setuptools>=44" wheel "scikit-build>=0.13.1" "cmake>=3.27,<4" ninja \
+          python -m pip install "setuptools>=44" wheel "scikit-build>=0.13.1,<1" "cmake>=3.27,<4" ninja \
             "setuptools-scm>=7" pytest coverage
           # Runtime dependencies, read from pyproject.toml so they stay in sync.
           python -c "import tomllib; print('\n'.join(tomllib.load(open('pyproject.toml', 'rb'))['project']['dependencies']))" \

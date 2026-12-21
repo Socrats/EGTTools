@@ -25,6 +25,8 @@ structural work.
 | CI-15 | Make Boost unconditional: remove the `HAS_BOOST` conditionals (Boost is already required) | done | P2 | S | 0.3 | CI-14 | `2da3f147` |
 | CI-16 | Remove dead build code: `cpp/src/egttools.cpp` (not compiled), `FindEigen3.cmake` and `FindLpSolve.cmake` (unused) | done | P2 | S | 0.3 | CI-10 | `0a461c72` |
 | CI-17 | Review newer pybind11 releases and pin the `pybind11` submodule to a release tag | done | P2 | S | 0.3 | — | `be815773` |
+| CI-18 | Pin `scikit-build` below 1.0 (`pyproject.toml`, `tests.yml`, conda recipe): 1.0 builds through scikit-build-core in another directory, and the build is written for 0.x | done | P0 | S | 0.3 | — | `58ef6770` |
+| CI-19 | Evaluate scikit-build 1.x / scikit-build-core as the build backend: build directory, package data, `SKBUILD` install guards, wheel contents on every platform, conda recipe | todo | P2 | M | 0.4 | CI-18 | — |
 
 ## Notes
 
@@ -113,3 +115,9 @@ structural work.
   rebuild, regenerate the stubs (the CI stub check fails if the generated signatures change), and run
   the full test suite plus the sanitizer job and the wheels workflow. Record the policy in
   DECISIONS.md: track release tags only, and review new releases before each EGTtools release.
+- **CI-18** (2026-12-21): scikit-build 1.0.0 (2026-12-02) builds through scikit-build-core into
+  `build/temp.*/_skbuild` instead of `_skbuild/<platform>/cmake-build`; the Tests workflow's ctest
+  step no longer found the C++ tests, and wheels were built with a backend the packaging was not
+  written for. Every requirement was `>=0.13.1` with no upper bound. Pinned `<1` until CI-19.
+- **CI-19**: a deliberate move, with its own Wheels run and a check of each wheel's contents
+  (extension, bundled OpenMP library, package data), rather than a side effect of a CI fix.

@@ -11,7 +11,8 @@
 [![Coverage](https://raw.githubusercontent.com/Socrats/EGTTools/python-coverage-comment-action-data/badge.svg)](https://github.com/Socrats/EGTTools/tree/python-coverage-comment-action-data)
 [![Gitter](https://badges.gitter.im/EGTTools/community.svg)](https://gitter.im/EGTTools/community?utm_source=badge&utm_medium=badge&utm_campaign=pr-badge)
 [![Binder](https://mybinder.org/badge_logo.svg)](https://mybinder.org/v2/gh/Socrats/EGTTools/HEAD?labpath=docs%2Fexamples)
-[![DOI](https://zenodo.org/badge/242180332.svg)](https://zenodo.org/badge/latestdoi/242180332)
+[![DOI](https://zenodo.org/badge/github/242180332.svg)](https://doi.org/10.5281/zenodo.3687125)
+
 
 EGTTools is a modular toolbox for simulating and analyzing **evolutionary dynamics** in strategic environments. It
 combines **analytical methods** (replicator dynamics, fixation probabilities) and **numerical simulations** (Monte Carlo
