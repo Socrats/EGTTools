@@ -20,6 +20,7 @@ changes. Today nothing checks for them in CI.
 | MEM-11 | Input-validation audit of the other user-facing classes (games, network structures, `StochDynamics`, MLS, utilities), following the MEM-09 rule | todo | P1 | M | 0.3 | MEM-09 | — |
 | MEM-12 | Fix `sample_without_replacement` (fewer than k values when Floyd's algorithm collides) and the non-uniform `sample_simplex_direct_method` / `sample_simplex_directly` | todo | P1 | S | 0.3 | TEST-09 | — |
 | MEM-13 | `Group` / `GarciaGroup`: fix the inverted check in `set_strategy_count`, keep `group_size` in sync, and throw (not only assert) when a group exceeds its maximum size | todo | P2 | S | 0.3 | TEST-09 | — |
+| MEM-14 | Index-free paths for state spaces that do not fit in 64 bits: sample initial compositions directly, replace the string fitness-cache keys with an incremental hash verified on lookup (exact 64-bit index when the state count fits), sparse compositions when strategies outnumber individuals, `sample_simplex` without an index | todo | P1 | M | 0.3 | MEM-08 | — |
 
 Found and fixed so far: out-of-bounds row write in `run_with_mutation` with a transient (REL-10).
 Found by the first sanitizer run (MEM-01, 2026-11-19): signed overflow in the state count of
@@ -117,3 +118,15 @@ Found by the first sanitizer run (MEM-01, 2026-11-19): signed overflow in the st
 - **MEM-06**: covers the trajectory-storing paths and estimators that run for
   many generations. Assert that peak memory does not grow with
   `nb_generations`.
+- **MEM-14** (2026-12-21, DECISIONS): an index is needed only where something is stored per state,
+  so 64 bits always suffices there; wider integers or `cpp_int` indices would only slow down code
+  that cannot run (C(199, 99) ~ 4e58 states for Z = 100 and 100 strategies, above 2^128). Paths:
+  `PairwiseComparisonNumerical::_state_sampler` (draw k - 1 distinct positions out of Z + k - 1,
+  sorted, instead of decoding a uniform index); `_calculate_fitness` (keys built with a
+  `stringstream` per call: replace with a hash updated in O(1) when one individual switches, full
+  comparison on lookup; also a speed gain, A/B required); dense length-k vectors when k >> Z
+  (only the strategies present, at most Z; with MC-07); public `calculate_state` and
+  `sample_simplex(index)` stay index-based with `OverflowError`, plus index-free sampling
+  overloads. N-player payoff tables with too many group compositions are MC-01's job; the network
+  memo keys are NET-18's (hashed keys with verification and a stated fallback instead of switching
+  off silently). Before the MC redesign (MC-01, MC-02) rewrites this code.

@@ -120,10 +120,10 @@ tasks are independent unless the `Deps` column says otherwise.
      (and the rest of the library); its findings feed phases 3 and 4.
    - TEST-12: numerical-stability audit of the library, alongside PERF-05.
 3. **Correctness fixes and the network engine**: NET-09 → NET-10 (with NET-03) → NET-11, NET-12,
-   NET-14 → NET-13 (after MC-03 and PERF-04) → NET-06, NET-15; MC-07; API-06; PERF-06
+   NET-14, NET-18, NET-19 → NET-13 (after MC-03 and PERF-04) → NET-06, NET-15; MC-07; API-06; PERF-06
    (thread-count invariance tests and ThreadSanitizer job) with the seeding fix it requires;
    PERF-07 (combinatorics with tiered precision, including the `ln_factorial` data race); MEM-10
-   (consistent 64-bit types), before the MC redesign rewrites much of the same code; the bugs
+   (consistent 64-bit types) and MEM-14 (index-free paths beyond 64 bits), before the MC redesign rewrites much of the same code; the bugs
    TEST-09 found: MEM-12 (sampling), API-13 (stag hunt payoffs), MEM-13 (`Group`).
 4. **Monte Carlo redesign**: MC-01 → MC-02 → MC-03 → MC-04, then MC-05, MC-06, MC-10, MC-08.
 5. **Solvers**: SOL-01 and SOL-09 (interface and diagnostics) → SOL-02, SOL-03 + SOL-04, SOL-05,
@@ -158,6 +158,6 @@ Update this table when tasks change. Recount a milestone (here 0.2) from the rep
 | Milestone | Done / total |
 |-----------|-------------|
 | v0.2.0 | 22 / 22 |
-| v0.3.0 | 28 / 85 |
-| v0.4.0 | 0 / 35 |
+| v0.3.0 | 28 / 87 |
+| v0.4.0 | 0 / 36 |
 | later  | 0 / 6 |

@@ -3,6 +3,42 @@
 Newest first. Each entry gives the date, the decision, the reasoning, and the
 affected task IDs.
 
+## 2026-12-21: Update dynamics configured from the fitness configuration
+`Dynamics` takes the structure, interaction scheme, aggregation and games from the fitness
+evaluator instead of separate arguments, which could disagree with it (a wrong scheme leaves the
+birth-death weights stale without an error). Chains own their evaluators and share one `Dynamics`,
+so this checks only the evaluator it was built from; the complete fix, an immutable fitness model
+shared by `Dynamics` and every chain's evaluator, belongs to NET-18, which already decides what is
+shared and what is per chain. Game payoff ranges (for the linear-proportional scale) come from
+`GroupGame::payoff_bounds`: closed forms for the built-in games, evaluated through the same
+arithmetic as the payoffs and tested equal to an enumeration of every group composition, which is
+the default for other games. Affects NET-11, NET-18.
+
+## 2026-12-21: State indices only where states are stored
+A state index (a composition of the population, a network configuration, a group composition) is
+used only where something is stored per state, so 64-bit indices always suffice there; methods
+that need them raise `OverflowError` when the count does not fit (MEM-08). Every other path is
+index-free: compositions are sampled directly, caches use hashed keys verified on lookup, and
+sparse compositions are used when strategies outnumber individuals. Wider fixed-width or
+arbitrary-precision indices are not used: past 2^64 the per-state storage cannot exist anyway.
+Affects MEM-14, MC-01, MC-07, NET-18.
+
+## 2026-12-21: Network engine architecture review
+- Games: well-mixed and structured populations share one stage-game interface (the payoffs of one
+  group from its composition); fitness and dynamics stay separate, because one is an expectation
+  over random groups of fixed size and the other an aggregation over given groups of varying size.
+  Hot loops read precomputed tables, so sharing costs nothing per update. Adapters come in 0.4
+  (API-15).
+- Structure: `CSRGraph` stays the static representation; the engine is written against a graph
+  concept so mutable and implicit graphs need no virtual calls (NET-19). 32-bit node ids and
+  locality relabelling are adopted only if an A/B shows a gain.
+- Fitness: specialisations where the model simplifies (known game, two actions, regular graphs)
+  are chosen at construction, kept only when measured faster, with a generic fallback (NET-18).
+- Linear-proportional imitation: the scale is max(n_i, n_j) D with n the number of payoffs summed
+  into fitness, and D by default the game's payoff range with 0 included. It equals the original
+  rule (Santos, Pacheco & Lenaerts 2006) for summed edge payoffs and keeps a tight bound for the
+  other schemes and aggregations, where the degree factor would distort the dynamics (NET-11).
+
 ## 2026-11-29: Network engine redesigned and replaced
 The 0.2.0 network code (one estimator class per update rule, a game interface that sees only the
 counts of neighbour strategies, several copies of the fitness, step and gradient code) is replaced

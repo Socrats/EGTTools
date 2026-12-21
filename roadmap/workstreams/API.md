@@ -21,6 +21,7 @@ abruptly.
 | API-12 | Replace the unprefixed macros in `Distributions.h` (`int_type_`, `uint_type_`, `float_type_`, `binomial_coeff_`, `CONVERT_TO_`) with type aliases and functions in `egttools::` | todo | P3 | S | 0.4 | CI-15 | — |
 | API-13 | `NPlayerStagHunt` (C++ and Python): defectors in mixed groups get k F / N instead of k F c / N; fix the payoffs and the docstring (copied from `OneShotCRD`) | todo | P1 | S | 0.3 | TEST-09 | — |
 | API-14 | Deprecate `StochDynamics` (Python, legacy): `DeprecationWarning` on construction, docs point to `PairwiseComparison` | done | P2 | S | 0.3 | — | `8b3f5dec` |
+| API-15 | One stage-game interface for well-mixed and structured populations: adapter from `GroupGame` to the well-mixed N-player game interface for a chosen group size, partial adapter back (2-player matrix games on edges, N-player games on regular graphs); remove the duplicated matrix, public goods and collective-risk implementations | todo | P2 | M | 0.4 | NET-13 | — |
 
 ## Notes
 
@@ -100,3 +101,7 @@ abruptly.
 - **API-12**: `Distributions.h` is a public header, so its macros leak into every file that
   includes it, including C++ users' code; 15 uses in `cpp/`. Found during CI-15, which made
   them unconditional (they used to switch between Boost and plain types).
+- **API-15** (2026-12-21, DECISIONS): only the payoff of one group is shared; fitness and dynamics
+  stay separate (expectation over random groups vs aggregation over given groups). Both engines read
+  precomputed tables in their hot loops, so the shared interface costs nothing per update. Keeps
+  backward compatibility of the well-mixed game classes.

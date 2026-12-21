@@ -2,6 +2,14 @@
 
 Newest first. One line per change: `YYYY-MM-DD · ID · what happened`.
 
+- 2026-12-21 · NET-11 · Review changes: dynamics configured from the evaluator; linear-proportional scale from summed payoff counts and the games' payoff bounds (closed forms tested against enumeration).
+- 2026-12-21 · NET-18 · Widened: immutable fitness model shared by the dynamics and every chain's evaluator.
+- 2026-12-21 · MEM-14 · Added: index-free paths for state spaces beyond 64 bits (DECISIONS).
+- 2026-12-21 · PERF-08 · Widened: fixed point compared with binned summation for reproducible reductions.
+- 2026-12-21 · NET-18 · Widened: evaluator specialisations (known game, two actions, regular graphs), kept only when measured faster.
+- 2026-12-21 · NET-19 · Added: graph concept for the engine; A/B of 32-bit node ids and locality relabelling.
+- 2026-12-21 · API-15 · Added (0.4): one stage-game interface for well-mixed and structured populations, with adapters.
+- 2026-12-21 · NET-11 · Architecture review: scheme taken from the evaluator; linear-proportional scale from the number of summed payoffs, D from the game.
 - 2026-11-29 · NET-18 · Added: revisit the fitness caching structure (maintainer's derivation) before NET-13.
 - 2026-11-29 · NET-11 · Review (branch `net-11-update-rules`): rules separate from schedules, one kernel shared by sampler and gradient, sum-tree BD; 43 Python + 1 C++ tests.
 - 2026-11-29 · NET-17 · Added: environment processes (game parameters or assignments changing over time), later.
