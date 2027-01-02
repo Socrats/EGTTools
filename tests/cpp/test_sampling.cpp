@@ -1,4 +1,5 @@
 // State indexing and random sampling helpers (finite_populations/Utils.hpp, Sampling.h).
+#include <cmath>
 #include <random>
 #include <set>
 #include <unordered_set>
@@ -43,10 +44,9 @@ TEST_CASE("sample_simplex orders two-strategy states by the count of strategy 0"
     }
 }
 
-// Known bug, kept as an expected failure until it is fixed (roadmap: MEM-12): when Floyd's
-// algorithm draws a value v that is already in the set, sample_without_replacement inserts v
-// again instead of the upper bound r, so the sample can have fewer than k elements.
-TEST_CASE("sample_without_replacement returns k distinct values", "[sampling][!shouldfail]") {
+// When Floyd's algorithm draws a value v that is already in the set, it must insert the upper
+// bound r instead; otherwise the sample has fewer than k elements.
+TEST_CASE("sample_without_replacement returns k distinct values", "[sampling]") {
     std::mt19937_64 generator(3610063510ULL);
     bool always_k = true;
     for (int trial = 0; trial < 1000 && always_k; ++trial) {
@@ -69,13 +69,9 @@ TEST_CASE("sample_simplex_direct_method returns a state of the right size and to
     }
 }
 
-// Known disagreement with the documentation (roadmap: MEM-12): the method is documented to
-// sample the simplex uniformly, but with distinct cut points drawn from [0, Z) only the first
-// strategy can have a count of 0, a bias of order S / Z. For Z = 2 and three strategies the cut
-// points are always {0, 1}, so it returns (0, 1, 1) every time instead of each of the 6 states.
-// The exact method (Smith & Tromble: cut points from {1, ..., Z + S - 1}, minus 1) costs the
-// same, so this is not a speed trade-off; MEM-12 either fixes it or documents the bias.
-TEST_CASE("sample_simplex_direct_method can return every state", "[sampling][!shouldfail]") {
+// The cut points come from {1, ..., Z + S - 1}, and each count is the gap minus 1, so every
+// strategy can have a count of 0 (Smith & Tromble).
+TEST_CASE("sample_simplex_direct_method can return every state", "[sampling]") {
     std::mt19937_64 generator(3610063510ULL);
     egttools::VectorXli state = egttools::VectorXli::Zero(3);
     std::set<std::vector<long>> seen;
@@ -85,4 +81,28 @@ TEST_CASE("sample_simplex_direct_method can return every state", "[sampling][!sh
         seen.insert({state(0), state(1), state(2)});
     }
     CHECK(seen.size() == 6);
+}
+
+TEST_CASE("sample_simplex_direct_method samples every state with the same probability", "[sampling]") {
+    // Chi-square test over all states, also with more strategies than individuals and with one strategy.
+    constexpr int nb_samples = 30000;
+    std::mt19937_64 generator(3610063510ULL);
+    for (const auto &[Z, S]: std::vector<std::pair<long, long>>{{4, 3}, {2, 5}, {3, 1}}) {
+        const auto nb_states = egttools::starsBars<size_t, int64_t>(Z, S);
+        std::vector<int> counts(nb_states, 0);
+        egttools::VectorXli state = egttools::VectorXli::Zero(S);
+        for (int trial = 0; trial < nb_samples; ++trial) {
+            egttools::FinitePopulations::sample_simplex_direct_method<long, long, egttools::VectorXli, std::mt19937_64>(
+                    S, Z, state, generator);
+            REQUIRE(state.minCoeff() >= 0);
+            REQUIRE(state.sum() == Z);
+            ++counts[calculate_state(Z, state.cast<size_t>())];
+        }
+        const double expected = static_cast<double>(nb_samples) / static_cast<double>(nb_states);
+        double chi_square = 0;
+        for (const int count: counts) chi_square += (count - expected) * (count - expected) / expected;
+        // The statistic has mean nb_states - 1 and variance of about 2 (nb_states - 1): allow four standard deviations.
+        const auto dof = static_cast<double>(nb_states - 1);
+        CHECK(chi_square <= dof + 4 * std::sqrt(2 * dof));
+    }
 }

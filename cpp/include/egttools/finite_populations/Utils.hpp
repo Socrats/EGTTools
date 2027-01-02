@@ -148,10 +148,10 @@ namespace egttools::FinitePopulations {
      * Simplex", from Noah A. Smith and Roy W. Tromble.
      *
      * Sample x_1, ..., x_{n−1}
-     * uniformly at random from {0, 2, ..., M − 1}
+     * uniformly at random from {1, 2, ..., M + n − 1}
      * without replacement (i.e., choose n−1 distinct values).
-     * Let x_0 = 0, xn = M and order the sampled values.
-     * Let y_i = x_i−x_{i−1}, ∀i∈{1,2,...,n}.
+     * Let x_0 = 0, xn = M + n and order the sampled values.
+     * Let y_i = x_i−x_{i−1}−1, ∀i∈{1,2,...,n}.
      *
      * To get a point in the unit simplex it is enough to divide the vector
      * produced by pop_size.
@@ -171,13 +171,15 @@ namespace egttools::FinitePopulations {
         std::vector<SampleType> samples(nb_strategies - 1);
         std::unordered_set<SampleType> container(nb_strategies - 1);
         // sample without replacement nb_strategies - 1 elements
-        egttools::sampling::ordered_sample_without_replacement<SizeType, SampleType, G>(0, pop_size, nb_strategies - 1,
-                                                                                        samples, container, generator);
-        state(0) = samples[0];
-        for (SizeType i = 1; i < nb_strategies - 1; ++i) {
-            state(i) = samples[i] - samples[i - 1];
+        egttools::sampling::ordered_sample_without_replacement<SizeType, SampleType, G>(1, pop_size + nb_strategies,
+                                                                                        nb_strategies - 1, samples,
+                                                                                        container, generator);
+        SampleType previous = 0;
+        for (SizeType i = 0; i < nb_strategies - 1; ++i) {
+            state(i) = samples[i] - previous - 1;
+            previous = samples[i];
         }
-        state(nb_strategies - 1) = pop_size - samples[nb_strategies - 2];
+        state(nb_strategies - 1) = pop_size + nb_strategies - previous - 1;
     }
 
     /**

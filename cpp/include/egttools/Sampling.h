@@ -57,7 +57,7 @@ namespace egttools::sampling {
             // that we could've picked something that big.
 
             if (!container.insert(v).second) {
-                container.insert(v);
+                container.insert(r);
             }
         }
     }
