@@ -114,6 +114,12 @@ to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
   very large state spaces; recompute such results if in doubt. Fixation probabilities and SML
   matrices are about 28% faster, as they no longer compute global indices.
   `pre_calculate_edge_fitnesses` no longer evaluates fitness in states that do not sum to Z.
+- **`sample_simplex_directly`** (C++: `sample_simplex_direct_method`) now samples every population state
+  with the same probability, as documented. Before, the first strategy had a count of 0 too often and
+  the last one never, so the mean counts were not equal (2.27, 3.57 and 4.17 instead of 3.33 each for
+  S = 3 and Z = 10); the bias is smaller for larger Z. With S > Z + 1 it could return negative counts, and
+  with S = 1 it could crash. The C++ helper `sample_without_replacement(low, high, k, ...)` now always adds k
+  different values to an empty set. Results for a fixed seed change.
 
 ### Testing
 
